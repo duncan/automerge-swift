@@ -1,6 +1,6 @@
 # Automerge-swift
 
-> **About this fork.** This is a fork of [automerge/automerge-swift](https://github.com/automerge/automerge-swift). Development now happens in Thinkhaven, where this package lives in a monorepo; this repository is a mirror of it, published with `git subtree split` and its full history. Pull requests against this fork's `main` can't be merged, because the next push would conflict with them. Upstream is welcome to take any of the changes here, or all of them. The `0.12.0-thinki.*` tags and releases stay as they are.
+> **About this fork.** This is a fork of [automerge/automerge-swift](https://github.com/automerge/automerge-swift), and a mirror. Development now happens in a monorepo for a product that's still in development; this repository is a copy of the package from there, published with `git subtree split` and its full history. Pull requests against this fork's `main` can't be merged, because the next push would conflict with them. Upstream is welcome to take any of the changes here, or all of them.
 
 The project is an [Automerge](https://automerge.org) implementation, a library of data structures for building collaboraative applications, in Swift.
 Automerge is cross platform and cross-language, allowing you to provide collaboration support between browsers and native apps.

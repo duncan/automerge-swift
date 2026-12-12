@@ -57,7 +57,7 @@ For a quick check when the IDE isn't helping, I run the following command from a
 
 ```bash
 cd rust
-cargo build
+cargo +1.100.0 build --locked --lib
 ```
 
 This invokes _both_ the UniFFI UDL parsing and code generation, as well as Rust compilation, so you can generally see where something is going wrong.
@@ -65,25 +65,7 @@ I found it's very easy to use incorrect syntax in the UDL file, so I advice to m
 
 ### Testing
 
-The local Rust library for this interface doesn't have any embedded tests. There functionally should be no business logic in these layers, only type conversion, so testing at this layer has minimal value.
-If you find yourself wanting to add more complex logic that warrants testing, it is probably an indicator that the Automerge API in Rust should be updated instead.
-
-As such, testing is all done in Swift.
-Test functions should be written and included in the `Automerge` module in the Swift project.
-The testing development cycle is notably longer, requiring a rebuild of the Rust library, compiling that into an XCFramework, and then invoking `swift test`.
-
-Compiling the XCFramework is the most time intensive task, as it compiles multiple versions to combine everything into a multi-platform binary.
-The pattern I typically use for this (from the root of the repository):
-
-```bash
-export LOCAL_BUILD=1
-# tells Package.swift to use a locally built XCFramework instead of the latest released version
-./scripts/build-xcframework.sh
-./scripts/compress-framework.sh
-
-# this is basically running `swift test`
-./scripts/ci/test.sh
-```
+Run `scripts/ci/rust-test.sh` for the Rust unit tests and `scripts/ci/test.sh` for the Swift suite. The [Mac test script](../README.md#building-on-apple-platforms) builds the Rust library before linking the Swift tests. [Regenerate the bindings](../CONTRIBUTING.md#building-and-developing) when the UDL changes.
 
 ### Preparing a pull request
 
@@ -91,7 +73,7 @@ To prep a code change for a pull request, make sure to run `rustfmt` and verify 
 
 ```bash
 # this reformats the Rust code per language provided baselines
-cargo fmt --manifest-path rust/Cargo.toml
+cargo +1.100.0 fmt --manifest-path rust/Cargo.toml
 # this verifies the formatting and linting for the Rust code
 ./scripts/ci/run.sh
 ```

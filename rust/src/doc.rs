@@ -39,12 +39,10 @@ pub enum ReceiveSyncError {
     InvalidMessage,
 }
 
-/// Converts an index from Swift to the `usize` automerge uses. An index too large for `usize`
-/// (possible on 32-bit targets such as WASM) is past the end of any object, so it saturates to
-/// `usize::MAX` and gets the same out-of-bounds handling as any other index past the end, rather
-/// than wrapping around to a small index.
+/// Keep impossible indices past the end without overflowing when Hexane adds
+/// one to seek a prefix. Rust allocations cannot exceed isize::MAX bytes.
 pub(crate) fn to_index(value: u64) -> usize {
-    usize::try_from(value).unwrap_or(usize::MAX)
+    value.min(isize::MAX as u64) as usize
 }
 
 /// Converts a splice's delete count from Swift to the `isize` automerge uses, saturating on 32-bit

@@ -6,47 +6,25 @@ Feel free to [join the Automerge Discord Server](https://discord.gg/HrpnPAU5zx),
 
 ## Building and Developing
 
-This package is implemented by wrapping the Rust library using the [Uniffi](https://mozilla.github.io/uniffi-rs/) framework from Mozilla.
-The core library is compiled using Rust and exported as an XCFramework and WASM library.
-For an overview of the project layout and major components, review [notes/project-layers](./notes/project-layers.md).
+Follow the [Apple build instructions](README.md#building-on-apple-platforms).
+For Rust implementation changes, run `scripts/ci/test.sh` to rebuild and test.
 
-> NOTE: The binary in the generated XCFramework and the code in ./AutomergeUniffi are **tightly** coupled. Do not edit any code in `./AutomergeUniffi` directly. Regenerate the XCFramework if you update the rust or UDL layer, and test with the regenerated XCFramework.
+When changing `rust/src/automerge.udl`, update the Rust implementation and regenerate the checked-in Swift bindings and C interface together. From the package root run
 
-The default Package.swift uses the latest, pre-compiled version of the XCFramework to make it easy to directly use this package.
-If you are developing at the Rust or FFI interface level, set the environment variable `LOCAL_BUILD` to any value, and use the script `./scripts/build-xcframework.sh` to rebuild the core library.
-Then run `./scripts/compress-framework.sh` to fully set up a local version of the XCFramework file.
-For example:
-
-```bash
-export LOCAL_BUILD=true
-./scripts/build-xcframework.sh
-./scripts/compress-framework.sh
+```sh
+(cd rust && cargo +1.100.0 run --locked --features=uniffi/cli --bin uniffi-bindgen generate src/automerge.udl --language swift --no-format --out-dir ../AutomergeUniffi)
+cp AutomergeUniffi/automergeFFI.h Sources/_CAutomergeUniffi/include/
+cp AutomergeUniffi/automergeFFI.modulemap Sources/_CAutomergeUniffi/include/module.modulemap
+scripts/ci/test.sh
 ```
 
-What this means is that the typical development cycle usually looks like this:
-
-* Write a failing test in `Tests/*.swift`.
-* Modify the `rust/src/automerge.udl` file to expose the additional methods or data you need from the rust side.
-* In the rust project write rust code to implement the IDL. The build script generates the new code Uniffi needs and will produce compile errors until you implement the required parts. This means you just run `cargo build` in `./rust` and modify code until cargo is happy.
-* Set the environment variable `LOCAL_BUILD` to `true`.
-* Run `./scripts/build-xcframework.sh` to generate the new xcframework based on the new bindings you've implemented.
-* Wire up the swift side of the wrappers in `./Sources/*`.
-* Run tests on the swift side with `swift test`.
-
-For more, in-depth details about Rust development in this project, read the [Rust development notes](./notes/rust-dev.md).
+See [Project layers](notes/project-layers.md) for how the pieces fit together.
 
 ## Dependencies
 
 The Automerge package intentionally holds no additional package dependencies, aside from the core Automerge library. Anything that requires additional package dependencies is not a good fit for this library, and should be developed in an external package/project. For example, [Automerge-repo-swift](http://github.com/automerge/automerge-repo-swift/) adds a number of other dependencies to enable platform-specific transports, storage management, etc.
 
 The supplementary package, `AutomergeUtilities` depends ONLY on Automerge, intended for tooling primarily to assist when debugging or testing.
-
-The core library dependencies is defined in `./rust/Cargo.toml`, and the specific Rust toolchain used to generate the XCFramework and WASM libraries is defined in the script `./scripts/build-xcframework.sh`.
-
-## Conditional Compilation in the Automerge module
-
-In Automerge, conditionally compile for platform specific dependencies (for example, `Combine`, `SwiftUI`, `CoreTransferrable`, `UniformTypeIdentifiers`) so that the package compiles cleanly in WASM.
-This is "enforced" by a validation build that compiles the project using a Swift-WASM toolchain.
 
 ## Pull Requests
 

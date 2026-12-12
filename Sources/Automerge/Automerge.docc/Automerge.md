@@ -18,7 +18,7 @@ Read <doc:ChangesAndHistory> for more information about accessing that history.
 - **Portable** Originally developed in JavaScript, Automerge uses [a core library written](http://github.com/automerge/automerge) in the Rust language.
 Automerge runs on Node.js, Electron, and modern browsers using the core library compiled to WebAssembly.
 The Rust library exposes a C API for use with other languages. 
-The core is packaged as a static library within an XCFramework for use on Apple platforms.
+On Apple platforms, the app links the static library built by the nested Rust project.
 
 ### API Layers
 

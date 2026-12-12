@@ -13,30 +13,36 @@ It adds pluggable network and storage support for Apple platforms for a more "ba
 The open-source iOS and macOS document-based SwiftUI App [MeetingNotes](https://github.com/automerge/meetingnotes/) provides a show-case for how to use Automerge to build a live, collaborative experience.
 MeetingNotes builds over both this library and the repository to provide both WebSocket and peer to peer based networking in the app.
 
-## Quickstart
+## Building on Apple platforms
 
-Add a dependency in `Package.swift`, as the following example shows:
+SwiftPM supplies the Swift API and the UniFFI header. The executable links
+`libuniffi_automerge.a`. Install Rust through rustup and run the Mac tests
+from this package root.
 
-```swift
-let package = Package(
-    ...
-    dependencies: [
-        ...
-        .package(url: "https://github.com/automerge/automerge-swift.git", from: "0.5.2")
-    ],
-    targets: [
-        .executableTarget(
-            ...
-            dependencies: [.product(name: "Automerge", package: "automerge-swift")],
-            ...
-        )
-    ]
-)
+```sh
+rustup toolchain install 1.100.0 --profile minimal --component clippy,rustfmt
+rustup target add --toolchain 1.100.0 aarch64-apple-ios-sim aarch64-apple-ios
+scripts/ci/test.sh
 ```
 
-Now you can create a document and do all sorts of Automerge things with it
+Pass a Swift package directory to `scripts/ci/test.sh` to test a consumer.
+The script builds the host library with Cargo and passes it to the Swift linker.
+
+### Linking an Xcode app
+
+1. Add this checkout as a local Swift package dependency in the package that uses Automerge. Add `.product(name: "Automerge", package: "automerge-swift")` to the consuming target.
+2. Drag `rust/uniffi_automerge.xcodeproj` into the app project. Keep the project in place.
+3. In the app target’s Build Phases, add **uniffi_automerge.a (static library)** to Target Dependencies and its **libuniffi_automerge.a** product to Link Binary With Libraries. Use the product reference so Xcode selects the library for the destination.
+4. Build for My Mac or an iPhone simulator. Debug builds use Cargo’s dev profile and Release builds use its release profile. The nested project targets macOS and iOS 27.0.
+
+The generated project is checked in. After changing crate targets, install
+`cargo-xcode` 1.11.2 and run `scripts/generate-xcode.sh` to regenerate it with
+the Xcode 27 SDK settings. See [Contributing](CONTRIBUTING.md) for binding changes.
+
+## Using Automerge
 
 ```swift
+import Automerge
 let doc = Document()
 let list = try! doc.putObject(obj: ObjId.ROOT, key: "colours", ty: .List)
 try! doc.insert(obj: list, index: 0, value: .String("blue"))

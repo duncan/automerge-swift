@@ -1,8 +1,7 @@
 import Automerge
 import Foundation
 
-/// A JSON value, written out by `JSONEncoder` with sorted keys and pretty printing. Its output is
-/// the same byte for byte on macOS and WASM, so expected files compare as text on every platform.
+/// Sorted keys and pretty printing keep the corpus files comparable as text.
 indirect enum JSONValue: Equatable, Encodable {
     case null
     case bool(Bool)

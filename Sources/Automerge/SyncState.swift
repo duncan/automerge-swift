@@ -29,16 +29,10 @@ typealias FfiSyncState = AutomergeUniffi.SyncState
 ///
 /// For a more thorough example of sync, see <doc:ChangesAndHistory>.
 public struct SyncState: @unchecked Sendable {
-    #if !os(WASI)
     fileprivate let queue = DispatchQueue(label: "automerge-syncstate-queue", qos: .userInteractive)
     fileprivate func sync<T>(execute work: () throws -> T) rethrows -> T {
         try queue.sync(execute: work)
     }
-    #else
-    fileprivate func sync<T>(execute work: () throws -> T) rethrows -> T {
-        try work()
-    }
-    #endif
 
     var ffi_state: FfiSyncState
     // NOTE(heckj): `FfiSyncState` is a fully generated reference type, which I would

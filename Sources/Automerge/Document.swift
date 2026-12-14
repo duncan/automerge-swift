@@ -15,18 +15,12 @@ import Foundation
 public final class Document: @unchecked Sendable {
     private var doc: WrappedDoc
 
-    #if !os(WASI)
     let lock = NSRecursiveLock()
     fileprivate func lock<T>(execute work: () throws -> T) rethrows -> T {
         lock.lock()
         defer { lock.unlock() }
         return try work()
     }
-    #else
-    fileprivate func lock<T>(execute work: () throws -> T) rethrows -> T {
-        try work()
-    }
-    #endif
     
     #if canImport(Combine)
     private let objectDidChangeSubject: PassthroughSubject<(), Never> = .init()

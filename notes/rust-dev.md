@@ -67,13 +67,4 @@ I found it's very easy to use incorrect syntax in the UDL file, so I advice to m
 
 Run `scripts/ci/rust-test.sh` for the Rust unit tests and `scripts/ci/test.sh` for the Swift suite. The [Mac test script](../README.md#building-on-apple-platforms) builds the Rust library before linking the Swift tests. [Regenerate the bindings](../CONTRIBUTING.md#building-and-developing) when the UDL changes.
 
-### Preparing a pull request
-
-To prep a code change for a pull request, make sure to run `rustfmt` and verify with [clippy](https://doc.rust-lang.org/clippy/) (a static software analysis tool provided by the Rust language toolchain):
-
-```bash
-# this reformats the Rust code per language provided baselines
-cargo +1.100.0 fmt --manifest-path rust/Cargo.toml
-# this verifies the formatting and linting for the Rust code
-./scripts/ci/run.sh
-```
+Run `scripts/ci/run.sh` for all checks, including rustfmt and Clippy.

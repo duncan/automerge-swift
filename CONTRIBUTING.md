@@ -1,8 +1,6 @@
 # Contributing
 
-Issues for this library are tracked on GitHub: [https://github.com/automerge/automerge-swift/issues](https://github.com/automerge/automerge-swift/issues)
-
-Feel free to [join the Automerge Discord Server](https://discord.gg/HrpnPAU5zx), which includes a channel for `#automerge-swift`, for conversation about this library or Automerge in general.
+This repository is a [mirror](README.md) of the Apple package. Keep its sources, tests, build scripts and documentation self-contained. Include tests and documentation for changes to the public API.
 
 ## Building and Developing
 
@@ -26,34 +24,9 @@ The Automerge package intentionally holds no additional package dependencies, as
 
 The supplementary package, `AutomergeUtilities` depends ONLY on Automerge, intended for tooling primarily to assist when debugging or testing.
 
-## Pull Requests
+## Checking a change
 
-If you're intending to work on the project, please open an issue for the work you're doing, and not just a pull-request unless it is a very simple bug or typo fix.
-Work on the project is discussed in the [Automerge Discord Server](https://discord.gg/HrpnPAU5zx), in the `#automerge-swift` channel (under `ports`).
-If you have an interactive question, want to discuss a bit of feature development, or want to request more immediate review of something, please contact in Discord.
-
-When adding code to the project, any features should include tests and documentation updates to match.
-
-### Formatting, Linting, and Tests
-
-The rust layer (`./rust/lib.rs`) is not expected to have any tests. It is expected to compile, be formatted with the `cargo fmt` command, and pass the Rust linter, `clippy`. To check
-the code locally, run the following commands:
-
-```bash
-./scripts/ci/clippy.sh
-./scripts/ci/rustfmt.sh
-```
-
-Tests are in Swift, as a test target defined on the primary deliverable: `Automerge`.
-The source for the tests is `Tests/AutomergeTests/`.
-
-Swift code is expected to be formatting with `swiftformat`, but commits are not gated on adherance to formatting.
-As a general practice, please run `swiftformat .` to format all Swift code in the project consistently.
-
-### Continuous Integration
-
-In addition to the formatting and linting for the Rust code, the CI system always builds a new framework and runs the tests.
-All are expected to pass before a Pull Request is merged.
+Run `scripts/ci/run.sh` from the package root. The [mirror workflow](.github/workflows/ci.yaml) runs the same command on macOS. It checks formatting and linting, runs the Rust unit tests and links the Swift tests against the locally built library.
 
 ## Benchmarking
 
@@ -70,9 +43,3 @@ Documentation is generated using DocC (part of the Swift language toolchain), wi
 
 * `Sources/Automerge/Automerge.docc/`
 * `Sources/AutomergeUtilities/AutomergeUtilities.docc/`
-
-Documentation is updated manually, typically as a follow-up to a point release.
-
-## Releasing Updates
-
-The full process of releasing updates for the library is detailed in [Release Process](./notes/release-process.md)

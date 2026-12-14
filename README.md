@@ -1,34 +1,32 @@
 # Automerge-swift
 
-> **About this fork.** This is a fork of [automerge/automerge-swift](https://github.com/automerge/automerge-swift), and a mirror. Development now happens in a monorepo for a product that's still in development; this repository is a copy of the package from there, published with `git subtree split` and its full history. Pull requests against this fork's `main` can't be merged, because the next push would conflict with them. Upstream is welcome to take any of the changes here, or all of them.
+This fork builds [Automerge](https://automerge.org) for Apple apps. It includes the Swift API, the UniFFI bindings and a native Rust wrapper. Cargo builds Automerge core from the version in `rust/Cargo.lock`.
 
-The project is an [Automerge](https://automerge.org) implementation, a library of data structures for building collaboraative applications, in Swift.
-Automerge is cross platform and cross-language, allowing you to provide collaboration support between browsers and native apps.
+Development happens in a monorepo. The public fork mirrors this package with its full history through `git subtree split`. Direct merges into the mirror would prevent its next fast-forward. Upstream is welcome to use these changes.
 
-The [API Documentation](https://automerge.org/automerge-swift/documentation/automerge/) provides an overview of this library and how to use it.
-
-[Automerge Repo (Swift)](http://github.com/automerge/automerge-repo-swift/) is a supplemental library that extends this library.
-It adds pluggable network and storage support for Apple platforms for a more "batteries included" result, and is tested with the [JavaScript version of Automerge Repo](https://github.com/automerge/automerge-repo).
-
-The open-source iOS and macOS document-based SwiftUI App [MeetingNotes](https://github.com/automerge/meetingnotes/) provides a show-case for how to use Automerge to build a live, collaborative experience.
-MeetingNotes builds over both this library and the repository to provide both WebSocket and peer to peer based networking in the app.
+For other platforms, see [upstream](https://github.com/automerge/automerge-swift). This fork ships source. Applications link a native static library built for their destination.
 
 ## Building on Apple platforms
 
 SwiftPM supplies the Swift API and the UniFFI header. The executable links
-`libuniffi_automerge.a`. Install Rust through rustup and run the Mac tests
-from this package root.
+`libuniffi_automerge.a`. On a Mac with Xcode and rustup, run the same checks
+as the mirror from this package root.
 
 ```sh
 rustup toolchain install 1.100.0 --profile minimal --component clippy,rustfmt
-rustup target add --toolchain 1.100.0 aarch64-apple-ios-sim aarch64-apple-ios
-scripts/ci/test.sh
+scripts/ci/run.sh
 ```
 
-Pass a Swift package directory to `scripts/ci/test.sh` to test a consumer.
-The script builds the host library with Cargo and passes it to the Swift linker.
+This checks Rust formatting, runs Clippy and the Rust unit tests, then runs the Swift tests.
+For the Swift suite alone, run `scripts/ci/test.sh`. It builds the Mac library with Cargo and passes it to the Swift linker. Pass a Swift package directory to test a consumer instead.
 
 ### Linking an Xcode app
+
+For iOS devices and an Apple silicon simulator, add the Rust targets first.
+
+```sh
+rustup target add --toolchain 1.100.0 aarch64-apple-ios-sim aarch64-apple-ios
+```
 
 1. Add this checkout as a local Swift package dependency in the package that uses Automerge. Add `.product(name: "Automerge", package: "automerge-swift")` to the consuming target.
 2. Drag `rust/uniffi_automerge.xcodeproj` into the app project. Keep the project in place.
@@ -56,6 +54,4 @@ try! doc.delete(obj: list, index: 0)
 try! doc.merge(other: doc2) // `doc` now contains {"colours": ["green", "red"]}
 ```
 
-For more details on the API, see the [Automerge-swift API documentation](https://automerge.org/automerge-swift/documentation/automerge/) and the articles within.
-
-> Note: There was an earlier project that provided Swift language bindings for Automerge. The repository was [renamed and archived](https://github.com/automerge/automerge-swift-archived), but is available if you are looking for it.
+See [the upstream API documentation](https://automerge.org/automerge-swift/documentation/automerge/) for shared concepts and the [Swift sources](Sources/Automerge/) for this fork’s API.

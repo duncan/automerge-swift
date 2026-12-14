@@ -18,16 +18,10 @@ public final class Counter: Codable, @unchecked Sendable {
     #endif
     var _unboundStorage: Int
 
-    #if !os(WASI)
     fileprivate let queue = DispatchQueue(label: "automergecounter-sync-queue", qos: .userInteractive)
     fileprivate func sync<T>(execute work: () throws -> T) rethrows -> T {
         try queue.sync(execute: work)
     }
-    #else
-    fileprivate func sync<T>(execute work: () throws -> T) rethrows -> T {
-        try work()
-    }
-    #endif
 
     // MARK: Initializers and Bind
 

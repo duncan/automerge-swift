@@ -43,16 +43,10 @@ public final class AutomergeText: Codable, @unchecked Sendable {
     #endif
     var _unboundStorage: String
 
-    #if !os(WASI)
     fileprivate let queue = DispatchQueue(label: "automergetext-sync-queue", qos: .userInteractive)
     fileprivate func sync<T>(execute work: () throws -> T) rethrows -> T {
         try queue.sync(execute: work)
     }
-    #else
-    fileprivate func sync<T>(execute work: () throws -> T) rethrows -> T {
-        try work()
-    }
-    #endif
 
     // MARK: Initializers and Bind
 

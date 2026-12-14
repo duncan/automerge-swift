@@ -1,5 +1,3 @@
-// Dispatch isn't available on WASI, where Document runs without its internal queue.
-#if !os(WASI)
 import Automerge
 import Foundation
 import XCTest
@@ -187,4 +185,3 @@ private final class CallCounter: @unchecked Sendable {
         return count
     }
 }
-#endif

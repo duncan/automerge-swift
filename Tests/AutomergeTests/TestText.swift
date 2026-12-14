@@ -2,6 +2,17 @@ import Automerge
 import XCTest
 
 class TextTestCase: XCTestCase {
+    func testInsertAfterMultiScalarFlag() throws {
+        let doc = Document()
+        let textId = try doc.putObject(obj: .ROOT, key: "text", ty: .Text)
+
+        try doc.spliceText(obj: textId, start: 0, delete: 0, value: "🇬🇧")
+        try doc.spliceText(obj: textId, start: UInt64("🇬🇧".unicodeScalars.count), delete: 0, value: "a")
+        let content = try doc.text(obj: textId)
+
+        XCTAssertEqual(content, "🇬🇧a")
+    }
+
     func testGetText() throws {
         let doc = Document()
         let text = try! doc.putObject(obj: ObjId.ROOT, key: "text", ty: .Text)

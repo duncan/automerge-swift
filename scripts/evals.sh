@@ -18,7 +18,8 @@ adapter="$build/debug/automerge-eval-swift"
 cargo +1.100.0 build --locked --lib --manifest-path "$root/rust/Cargo.toml" --target-dir "$target"
 # SwiftPM doesn't relink when only the Rust library changed.
 rm -f "$adapter"
-swift build --package-path "$root/Evals" -Xlinker "$target/debug/libuniffi_automerge.a"
+# SwiftPM reports progress on stdout, which is for the table.
+swift build --package-path "$root/Evals" -Xlinker "$target/debug/libuniffi_automerge.a" >&2
 
 core="$(awk '/^name = "automerge"$/ { getline; gsub(/"/, "", $3); print $3 }' "$root/rust/Cargo.lock")"
 revision="$(git -C "$root" rev-parse HEAD)"

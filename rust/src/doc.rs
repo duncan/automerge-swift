@@ -774,7 +774,7 @@ impl Doc {
             .into_iter()
             .map(|span| span.into_core(encoding))
             .collect::<Vec<_>>();
-        doc.update_spans(obj, config, spans)?;
+        crate::update_spans::update_spans(&mut doc, &obj, config, spans)?;
         Ok(())
     }
 

@@ -935,6 +935,7 @@ version = "0.1.0"
 dependencies = [
  "automerge",
  "thiserror 1.0.61",
+ "unicode-segmentation",
  "uniffi",
 ]
 

@@ -213,6 +213,42 @@ class RichTextUpdatesTestCase: XCTestCase {
         XCTAssertEqual(try doc.text(obj: text), "Hello brave world!")
     }
 
+    // Core's own updateSpans gets these wrong: https://github.com/automerge/automerge/issues/1840
+    func testUpdateSpansRemovesWholeCharacters() throws {
+        for encoding in [TextEncoding.graphemeCluster, .unicodeScalar, .utf16, .utf8] {
+            for (old, new) in [
+                ("I ❤️ tea", "I like tea"),
+                ("Go 🇬🇧 now", "Go 🇫🇷 now"),
+                ("ok 👍🏽", "ok 👍🏿"),
+                ("a 👩‍💻 b", "a dev b"),
+                ("cafe\u{301}", "cafe"),
+                ("🇬🇧 one two three", "one two four"),
+            ] {
+                let doc = Document(textEncoding: encoding)
+                let text = try doc.putObject(obj: ObjId.ROOT, key: "text", ty: .Text)
+                try doc.updateSpans(obj: text, spans: [.text(old, marks: [:])])
+                try doc.updateSpans(obj: text, spans: [.text(new, marks: bold)])
+                // Compare code points: Swift's == treats some different sequences as equal.
+                XCTAssertEqual(Array(try doc.text(obj: text).unicodeScalars), Array(new.unicodeScalars))
+                XCTAssertEqual(try doc.spans(obj: text), [.text(new, marks: bold)])
+            }
+        }
+    }
+
+    func testUpdateSpansMergesWithAPeersEditsAroundAFlag() throws {
+        let (doc, text) = try textDocument("🇬🇧 one two three")
+        let peer = doc.fork()
+        try peer.spliceText(obj: text, start: 7, delete: 0, value: "and ")
+        XCTAssertEqual(try peer.text(obj: text), "🇬🇧 one and two three")
+
+        try doc.updateSpans(obj: text, spans: [
+            .block(["type": .scalar(.String("heading"))]),
+            .text("🇫🇷 one two four", marks: [:]),
+        ])
+        try doc.merge(other: peer)
+        XCTAssertEqual(Array(try doc.text(obj: text).unicodeScalars), Array("\u{FFFC}🇫🇷 one and two four".unicodeScalars))
+    }
+
     func testUpdateSpansAddsAndRemovesMarks() throws {
         let (doc, text) = try textDocument("Hello world")
         try doc.updateSpans(obj: text, spans: [

@@ -29,6 +29,7 @@ mod scalar_value;
 use scalar_value::ScalarValue;
 mod sync_state;
 use sync_state::{DecodeSyncStateError, SyncState};
+mod update_spans;
 mod value;
 use value::Value;
 mod text_encoding;

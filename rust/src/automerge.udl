@@ -86,6 +86,12 @@ interface SyncState {
 
 };
 
+dictionary Candidate {
+    ActorId actor;
+    u64 counter;
+    Value value;
+};
+
 dictionary KeyValue {
     string key;
     Value value;
@@ -292,6 +298,11 @@ interface Doc {
     sequence<Value> get_all_at_in_map(ObjId obj, string key, sequence<ChangeHash> heads);
     [Throws=DocError]
     sequence<Value> get_all_at_in_list(ObjId obj, u64 index, sequence<ChangeHash> heads);
+
+    [Throws=DocError]
+    sequence<Candidate> candidates_in_map(ObjId obj, string key, sequence<ChangeHash>? heads);
+    [Throws=DocError]
+    sequence<Candidate> candidates_in_list(ObjId obj, u64 index, sequence<ChangeHash>? heads);
 
     [Throws=DocError]
     string text(ObjId obj);

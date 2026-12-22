@@ -5,6 +5,7 @@ use automerge::{self as am, sync::SyncDoc, CursorPosition};
 use automerge::{transaction::Transactable, ReadDoc};
 
 use crate::actor_id::ActorId;
+use crate::candidate::Candidate;
 use crate::cursor::{MoveCursor, Position};
 use crate::element_id::ElementId;
 use crate::mark::{ExpandMark, KeyValue, Mark};
@@ -334,6 +335,30 @@ impl Doc {
         assert_sequence(&*doc, &obj)?;
         let vals = doc.get_all_at(&obj, to_index(index), heads.as_slice())?;
         Ok(vals.into_iter().map(Value::from).collect::<Vec<_>>())
+    }
+
+    pub fn candidates_in_map(
+        &self,
+        obj: ObjId,
+        key: String,
+        heads: Option<Vec<ChangeHash>>,
+    ) -> Result<Vec<Candidate>, DocError> {
+        let obj = am::ObjId::from(obj);
+        let doc = crate::lock::read(&self.0);
+        assert_map(&*doc, &obj)?;
+        candidates(&doc, &obj, key.into(), heads)
+    }
+
+    pub fn candidates_in_list(
+        &self,
+        obj: ObjId,
+        index: u64,
+        heads: Option<Vec<ChangeHash>>,
+    ) -> Result<Vec<Candidate>, DocError> {
+        let obj = am::ObjId::from(obj);
+        let doc = crate::lock::read(&self.0);
+        assert_sequence(&*doc, &obj)?;
+        candidates(&doc, &obj, to_index(index).into(), heads)
     }
 
     pub fn map_keys(&self, obj: ObjId) -> Vec<String> {
@@ -1159,6 +1184,29 @@ fn get_element(
         None => doc.get(obj, index)?,
     };
     Ok(element.map(|(value, id)| (value.into_owned(), id)))
+}
+
+/// Every value at a key or index, oldest first. The last is the one that `get` returns.
+fn candidates(
+    doc: &am::AutoCommit,
+    obj: &am::ObjId,
+    prop: am::Prop,
+    heads: Option<Vec<ChangeHash>>,
+) -> Result<Vec<Candidate>, DocError> {
+    let values = match heads {
+        Some(heads) => {
+            let heads = heads
+                .into_iter()
+                .map(am::ChangeHash::from)
+                .collect::<Vec<_>>();
+            doc.get_all_at(obj, prop, &heads)?
+        }
+        None => doc.get_all(obj, prop)?,
+    };
+    Ok(values
+        .into_iter()
+        .filter_map(|(value, id)| Candidate::from_value(value, id))
+        .collect())
 }
 
 /// Reads the IDs of the elements that overlap `start..end`, in order. Each element of text is one Unicode scalar or

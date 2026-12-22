@@ -32,6 +32,7 @@
 
 - ``get(obj:key:)``
 - ``getAll(obj:key:)``
+- ``candidates(obj:key:)``
 - ``keys(obj:)``
 - ``mapEntries(obj:)``
 - ``length(obj:)``
@@ -46,6 +47,7 @@
 
 - ``get(obj:index:)``
 - ``getAll(obj:index:)``
+- ``candidates(obj:index:)``
 - ``values(obj:)``
 - ``length(obj:)``
 
@@ -120,6 +122,7 @@
 
 - ``getAt(obj:key:heads:)``
 - ``getAllAt(obj:key:heads:)``
+- ``candidates(obj:key:heads:)``
 - ``keysAt(obj:heads:)``
 - ``valuesAt(obj:heads:)``
 - ``mapEntriesAt(obj:heads:)``
@@ -129,6 +132,7 @@
 
 - ``getAt(obj:index:heads:)``
 - ``getAllAt(obj:index:heads:)``
+- ``candidates(obj:index:heads:)``
 - ``valuesAt(obj:heads:)``
 - ``lengthAt(obj:heads:)``
 

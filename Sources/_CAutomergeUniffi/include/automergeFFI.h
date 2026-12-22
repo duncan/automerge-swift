@@ -314,6 +314,16 @@ RustBuffer uniffi_uniffi_automerge_fn_method_doc_author_for_actor(uint64_t ptr, 
 RustBuffer uniffi_uniffi_automerge_fn_method_doc_authors(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_CANDIDATES_IN_LIST
+#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_CANDIDATES_IN_LIST
+RustBuffer uniffi_uniffi_automerge_fn_method_doc_candidates_in_list(uint64_t ptr, RustBuffer obj, uint64_t index, RustBuffer heads, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_CANDIDATES_IN_MAP
+#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_CANDIDATES_IN_MAP
+RustBuffer uniffi_uniffi_automerge_fn_method_doc_candidates_in_map(uint64_t ptr, RustBuffer obj, RustBuffer key, RustBuffer heads, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_CHANGE_BY_HASH
 #define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_CHANGE_BY_HASH
 RustBuffer uniffi_uniffi_automerge_fn_method_doc_change_by_hash(uint64_t ptr, RustBuffer hash, RustCallStatus *_Nonnull out_status
@@ -1057,6 +1067,18 @@ uint16_t uniffi_uniffi_automerge_checksum_method_doc_author_for_actor(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_AUTHORS
 #define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_AUTHORS
 uint16_t uniffi_uniffi_automerge_checksum_method_doc_authors(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_CANDIDATES_IN_LIST
+#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_CANDIDATES_IN_LIST
+uint16_t uniffi_uniffi_automerge_checksum_method_doc_candidates_in_list(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_CANDIDATES_IN_MAP
+#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_CANDIDATES_IN_MAP
+uint16_t uniffi_uniffi_automerge_checksum_method_doc_candidates_in_map(void
     
 );
 #endif

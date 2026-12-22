@@ -526,6 +526,90 @@ public final class Document: @unchecked Sendable {
         }
     }
 
+    /// Reads every value at the key you provide, with the operation that wrote each one.
+    ///
+    /// Unlike ``getAll(obj:key:)``, this keeps equal values from different collaborators apart.
+    ///
+    /// - Parameters:
+    ///   - obj: The identifier of the dictionary object.
+    ///   - key: The key within the dictionary.
+    /// - Returns: The values, with the one that ``get(obj:key:)`` returns last. There's more
+    ///   than one if they conflict, and none if the key has no value.
+    public func candidates(obj: ObjId, key: String) throws -> [Candidate] {
+        try lock {
+            try self.doc.wrapErrors {
+                try $0.candidatesInMap(obj: obj.bytes, key: key, heads: nil)
+                    .map(Candidate.init(ffi:))
+            }
+        }
+    }
+
+    /// Reads every value at the key you provide, with the operation that wrote each one.
+    ///
+    /// The values are as they were at the point in time you provide.
+    ///
+    /// Unlike ``getAllAt(obj:key:heads:)``, this keeps equal values from different collaborators apart.
+    ///
+    /// - Parameters:
+    ///   - obj: The identifier of the dictionary object.
+    ///   - key: The key within the dictionary.
+    ///   - heads: The set of ``ChangeHash`` that represents a point of time in the history the document.
+    /// - Returns: The values, with the one that ``getAt(obj:key:heads:)`` returns last. There's more
+    ///   than one if they conflict, and none if the key has no value.
+    public func candidates(obj: ObjId, key: String, heads: Set<ChangeHash>) throws -> [Candidate] {
+        try lock {
+            try self.doc.wrapErrors {
+                try $0.candidatesInMap(obj: obj.bytes, key: key, heads: heads.map(\.bytes))
+                    .map(Candidate.init(ffi:))
+            }
+        }
+    }
+
+    /// Reads every value at the index you provide, with the operation that wrote each one.
+    ///
+    /// Unlike ``getAll(obj:index:)``, this keeps equal values from different collaborators apart.
+    ///
+    /// In a text object, the index counts in the document's ``TextEncoding``, and an index inside a character reads that
+    /// character.
+    ///
+    /// - Parameters:
+    ///   - obj: The identifier of the array or text object.
+    ///   - index: The index position within the array or text.
+    /// - Returns: The values, with the one that ``get(obj:index:)`` returns last. There's more
+    ///   than one if they conflict, and none if the index is past the end.
+    public func candidates(obj: ObjId, index: UInt64) throws -> [Candidate] {
+        try lock {
+            try self.doc.wrapErrors {
+                try $0.candidatesInList(obj: obj.bytes, index: index, heads: nil)
+                    .map(Candidate.init(ffi:))
+            }
+        }
+    }
+
+    /// Reads every value at the index you provide, with the operation that wrote each one.
+    ///
+    /// The values are as they were at the point in time you provide.
+    ///
+    /// Unlike ``getAllAt(obj:index:heads:)``, this keeps equal values from different collaborators apart.
+    ///
+    /// In a text object, the index counts in the document's ``TextEncoding``, and an index inside a character reads that
+    /// character.
+    ///
+    /// - Parameters:
+    ///   - obj: The identifier of the array or text object.
+    ///   - index: The index position within the array or text.
+    ///   - heads: The set of ``ChangeHash`` that represents a point of time in the history the document.
+    /// - Returns: The values, with the one that ``getAt(obj:index:heads:)`` returns last. There's more
+    ///   than one if they conflict, and none if the index is past the end.
+    public func candidates(obj: ObjId, index: UInt64, heads: Set<ChangeHash>) throws -> [Candidate] {
+        try lock {
+            try self.doc.wrapErrors {
+                try $0.candidatesInList(obj: obj.bytes, index: index, heads: heads.map(\.bytes))
+                    .map(Candidate.init(ffi:))
+            }
+        }
+    }
+
     /// Get the historical value of the key you provide, in the dictionary object and point in time you specify.
     ///
     /// - Parameters:

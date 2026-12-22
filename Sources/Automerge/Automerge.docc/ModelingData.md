@@ -78,6 +78,7 @@ See the documentation for ``Document`` for more detail on the individual methods
 
 - ``Automerge/Document/get(obj:key:)``
 - ``Automerge/Document/getAll(obj:key:)``
+- ``Automerge/Document/candidates(obj:key:)``
 - ``Automerge/Document/keys(obj:)``
 - ``Automerge/Document/mapEntries(obj:)``
 - ``Automerge/Document/length(obj:)``
@@ -92,6 +93,7 @@ See the documentation for ``Document`` for more detail on the individual methods
 
 - ``Automerge/Document/get(obj:index:)``
 - ``Automerge/Document/getAll(obj:index:)``
+- ``Automerge/Document/candidates(obj:index:)``
 - ``Automerge/Document/values(obj:)``
 - ``Automerge/Document/length(obj:)``
 

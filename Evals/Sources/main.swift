@@ -54,7 +54,8 @@ struct Adapter {
                 "protocol": 2, "version": version,
                 "capabilities": [
                     "core@1", "list@1", "text@1", "list-text@1", "counter@1", "numeric64@1",
-                    "binary@1", "changes@1", "queue@1", "history@1", "conflict-values@1",
+                    "binary@1", "changes@1", "queue@1", "history@1", "conflicts@1",
+                    "conflict-values@1",
                     "marks@1", "spans@1", "cursors@1", "cursor-before@1", "list-cursors@1",
                     "elements@1",
                 ],

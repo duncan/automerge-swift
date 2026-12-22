@@ -615,6 +615,10 @@ public protocol DocProtocol: AnyObject, Sendable {
     
     func authors()  -> [[UInt8]]
     
+    func candidatesInList(obj: ObjId, index: UInt64, heads: [ChangeHash]?) throws  -> [Candidate]
+    
+    func candidatesInMap(obj: ObjId, key: String, heads: [ChangeHash]?) throws  -> [Candidate]
+    
     func changeByHash(hash: ChangeHash)  -> Change?
     
     func changeMetadataByHash(hash: ChangeHash)  -> ChangeMetadata?
@@ -933,6 +937,30 @@ open func authors() -> [[UInt8]]  {
         uniffiCallStatus in
     uniffi_uniffi_automerge_fn_method_doc_authors(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func candidatesInList(obj: ObjId, index: UInt64, heads: [ChangeHash]?)throws  -> [Candidate]  {
+    return try  FfiConverterSequenceTypeCandidate.lift(try rustCallWithError(FfiConverterTypeDocError_lift) {
+        uniffiCallStatus in
+    uniffi_uniffi_automerge_fn_method_doc_candidates_in_list(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeObjId_lower(obj),
+        FfiConverterUInt64.lower(index),
+        FfiConverterOptionSequenceTypeChangeHash.lower(heads),uniffiCallStatus
+    )
+})
+}
+    
+open func candidatesInMap(obj: ObjId, key: String, heads: [ChangeHash]?)throws  -> [Candidate]  {
+    return try  FfiConverterSequenceTypeCandidate.lift(try rustCallWithError(FfiConverterTypeDocError_lift) {
+        uniffiCallStatus in
+    uniffi_uniffi_automerge_fn_method_doc_candidates_in_map(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeObjId_lower(obj),
+        FfiConverterString.lower(key),
+        FfiConverterOptionSequenceTypeChangeHash.lower(heads),uniffiCallStatus
     )
 })
 }
@@ -1969,6 +1997,64 @@ public func FfiConverterTypeSyncState_lower(_ value: SyncState) -> UInt64 {
 }
 
 
+
+
+public struct Candidate: Equatable, Hashable {
+    public var actor: ActorId
+    public var counter: UInt64
+    public var value: Value
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(actor: ActorId, counter: UInt64, value: Value) {
+        self.actor = actor
+        self.counter = counter
+        self.value = value
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Candidate: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCandidate: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Candidate {
+        return
+            try Candidate(
+                actor: FfiConverterTypeActorId.read(from: &buf), 
+                counter: FfiConverterUInt64.read(from: &buf), 
+                value: FfiConverterTypeValue.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Candidate, into buf: inout [UInt8]) {
+        FfiConverterTypeActorId.write(value.actor, into: &buf)
+        FfiConverterUInt64.write(value.counter, into: &buf)
+        FfiConverterTypeValue.write(value.value, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCandidate_lift(_ buf: RustBuffer) throws -> Candidate {
+    return try FfiConverterTypeCandidate.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCandidate_lower(_ value: Candidate) -> RustBuffer {
+    return FfiConverterTypeCandidate.lower(value)
+}
 
 
 public struct Change: Equatable, Hashable {
@@ -4021,6 +4107,31 @@ fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCandidate: FfiConverterRustBuffer {
+    typealias SwiftType = [Candidate]
+
+    public static func write(_ value: [Candidate], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCandidate.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Candidate] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Candidate]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCandidate.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeChangeMetadata: FfiConverterRustBuffer {
     typealias SwiftType = [ChangeMetadata]
 
@@ -4662,6 +4773,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_uniffi_automerge_checksum_method_doc_authors() != 39321) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_uniffi_automerge_checksum_method_doc_candidates_in_list() != 18047) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_uniffi_automerge_checksum_method_doc_candidates_in_map() != 18278) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_uniffi_automerge_checksum_method_doc_change_by_hash() != 47725) {

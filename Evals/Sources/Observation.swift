@@ -38,7 +38,7 @@ extension ObjId {
 struct Observation {
     let doc: Document
     private var objects: [String: String] = [:]
-    private var conflictValues: [String: [JSON]] = [:]
+    private var conflicts: [String: [String: JSON]] = [:]
     private var marks: [String: [JSON]] = [:]
     private var spans: [String: [JSON]] = [:]
 
@@ -53,36 +53,18 @@ struct Observation {
             graph[hash.debugDescription] = change.deps.map(\.debugDescription).sorted()
             actors[hash.debugDescription] = change.actorId.description.lowercased()
         }
-        // getAll returns Set<Value> without scalar operation IDs. Report distinct
-        // candidate values via conflictValues while leaving conflicts@1 omitted.
-        var out: JSON = [
-            "state": state, "objects": objects, "conflicts": JSON(),
+        return [
+            "state": state, "objects": objects, "conflicts": conflicts,
             "marks": marks, "spans": spans, "graph": graph, "actors": actors,
             "heads": doc.heads().map(\.debugDescription).sorted(),
         ]
-        if !conflictValues.isEmpty { out["conflictValues"] = conflictValues }
-        return out
     }
 
-    private func canonicalBytes(_ value: JSON) throws -> Data {
-        try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys])
-    }
-
-    private mutating func recordConflicts(_ all: Set<Value>, at ptr: String) throws {
+    private mutating func recordConflicts(_ all: [Candidate], at ptr: String) throws {
         guard all.count > 1 else { return }
-        // Key by raw UTF-8 JSON bytes (not Swift String) so the adapter never collapses
-        // canonically equivalent Unicode strings. getAll's Set<Value> already does, because
-        // it uses Swift String equality.
-        var byKey: [Data: JSON] = [:]
-        for candidate in all {
-            let packed = try pack(candidate, ptr, visible: false)
-            byKey[try canonicalBytes(packed)] = packed
-        }
-        if byKey.count > 1 {
-            conflictValues[ptr] = byKey.keys
-                .sorted { $0.lexicographicallyPrecedes($1) }
-                .compactMap { byKey[$0] }
-        }
+        var values: [String: JSON] = [:]
+        for candidate in all { values[candidate.id.description] = try pack(candidate.value, ptr, visible: false) }
+        conflicts[ptr] = values
     }
 
     private mutating func recordRichText(_ text: ObjId, at ptr: String) throws {
@@ -101,7 +83,7 @@ struct Observation {
             let ptr = path + "/" + name
             guard result[key] == nil else { throw Invalid("Canonically equivalent map keys") }
             if visible {
-                try recordConflicts(doc.getAll(obj: obj, key: key), at: ptr)
+                try recordConflicts(doc.candidates(obj: obj, key: key), at: ptr)
             }
             result[key] = try pack(doc.read(obj, .Key(key)), ptr, visible: visible)
         }
@@ -123,7 +105,7 @@ struct Observation {
                 for i in 0..<doc.length(obj: id) {
                     let ptr = path + "/" + String(i)
                     if visible {
-                        try recordConflicts(doc.getAll(obj: id, index: i), at: ptr)
+                        try recordConflicts(doc.candidates(obj: id, index: i), at: ptr)
                     }
                     list.append(try pack(doc.read(id, .Index(i)), ptr, visible: visible))
                 }

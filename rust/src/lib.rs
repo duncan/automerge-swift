@@ -2,6 +2,8 @@ uniffi::include_scaffolding!("automerge");
 
 mod actor_id;
 use actor_id::ActorId;
+mod candidate;
+use candidate::Candidate;
 mod cursor;
 use cursor::{Cursor, MoveCursor, Position};
 mod change;

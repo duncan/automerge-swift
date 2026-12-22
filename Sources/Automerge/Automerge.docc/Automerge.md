@@ -62,6 +62,8 @@ Read <doc:FiveMinuteQuickstart> to get a quick taste of how to use Automerge, or
 - ``Automerge/ObjId``
 - ``Automerge/Value``
 - ``Automerge/ScalarValue``
+- ``Automerge/Candidate``
+- ``Automerge/OperationId``
 - <doc:AddressBookExample>
 
 ### Collaborating with Text

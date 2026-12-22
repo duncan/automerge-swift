@@ -28,6 +28,18 @@ The supplementary package, `AutomergeUtilities` depends ONLY on Automerge, inten
 
 Run `scripts/ci/run.sh` from the package root. The [mirror workflow](.github/workflows/ci.yaml) runs the same command on macOS. It checks formatting and linting, runs the Rust unit tests and links the Swift tests against the locally built library.
 
+## Comparing with other Automerge versions
+
+[automerge-evals](https://github.com/duncan/automerge-evals) runs the same scenarios against several Automerge implementations and versions, and has each read documents that the others wrote. `Evals/` holds this package's adapter for it. The adapter is a separate Swift package, so apps that use Automerge never build it.
+
+Clone automerge-evals, then install and build all its adapters as its README describes. From this package root run
+
+```sh
+scripts/evals.sh ../automerge-evals
+```
+
+This builds the Rust library and the adapter, then prints a table with this package beside the pinned releases. It exits 1 if a case fails, or if a known failure now passes. To record that this package no longer has a failure that upstream's has, set `"swift-fork": null` in that scenario's `xfail` in automerge-evals.
+
 ## Benchmarking
 
 The repository has two-dimensional benchmarking as a seperate project in the directory `CollectionBenchmarks`.

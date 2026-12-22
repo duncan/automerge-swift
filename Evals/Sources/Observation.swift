@@ -39,21 +39,26 @@ struct Observation {
     let doc: Document
     private var objects: [String: String] = [:]
     private var conflictValues: [String: [JSON]] = [:]
+    private var marks: [String: [JSON]] = [:]
+    private var spans: [String: [JSON]] = [:]
 
     init(_ doc: Document) { self.doc = doc }
 
     mutating func inspect() throws -> JSON {
         let state = try map(.ROOT, "", visible: true)
         var graph: [String: [String]] = [:]
+        var actors: [String: String] = [:]
         for hash in doc.getHistory() {
             let change = try required(doc.change(hash: hash), "Missing change")
             graph[hash.debugDescription] = change.deps.map(\.debugDescription).sorted()
+            actors[hash.debugDescription] = change.actorId.description.lowercased()
         }
         // getAll returns Set<Value> without scalar operation IDs. Report distinct
         // candidate values via conflictValues while leaving conflicts@1 omitted.
         var out: JSON = [
             "state": state, "objects": objects, "conflicts": JSON(),
-            "graph": graph, "heads": doc.heads().map(\.debugDescription).sorted(),
+            "marks": marks, "spans": spans, "graph": graph, "actors": actors,
+            "heads": doc.heads().map(\.debugDescription).sorted(),
         ]
         if !conflictValues.isEmpty { out["conflictValues"] = conflictValues }
         return out
@@ -80,6 +85,15 @@ struct Observation {
         }
     }
 
+    private mutating func recordRichText(_ text: ObjId, at ptr: String) throws {
+        let found = try doc.marks(obj: text).map { mark -> JSON in
+            ["name": mark.name, "start": mark.start, "end": mark.end, "value": try mark.value.tagged()]
+        }
+        if !found.isEmpty { marks[ptr] = found }
+        let parts = try doc.spans(obj: text).map { try $0.tagged() }
+        if !parts.isEmpty { spans[ptr] = parts }
+    }
+
     private mutating func map(_ obj: ObjId, _ path: String, visible: Bool) throws -> JSON {
         var result: JSON = [:]
         for key in doc.keys(obj: obj) {
@@ -100,7 +114,9 @@ struct Observation {
         case .Object(let id, let kind):
             if visible { objects[path] = try id.portableID() }
             switch kind {
-            case .Text: return ["text": try doc.text(obj: id)]
+            case .Text:
+                if visible { try recordRichText(id, at: path) }
+                return ["text": try doc.text(obj: id)]
             case .Map: return ["map": try map(id, path, visible: visible)]
             case .List:
                 var list: [JSON] = []

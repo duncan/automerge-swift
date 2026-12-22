@@ -77,6 +77,62 @@ extension ScalarValue {
     }
 }
 
+extension ExpandMark {
+    init(named name: Any?) throws {
+        switch name as? String {
+        case "before": self = .before
+        case "after": self = .after
+        case "both": self = .both
+        case "none": self = .none
+        default: throw Invalid("Unknown expand")
+        }
+    }
+}
+
+// The contents of a block, which can nest.
+extension AutomergeValue {
+    init(tagged item: Any) throws {
+        guard let (tag, payload) = (item as? JSON)?.first else { throw Invalid("Expected tagged value") }
+        switch tag {
+        case "map": self = .dict(try required(payload as? JSON).mapValues(AutomergeValue.init(tagged:)))
+        case "list": self = .array(try required(payload as? [Any]).map(AutomergeValue.init(tagged:)))
+        case "text": self = .text(try required(payload as? String))
+        default: self = .scalar(try ScalarValue(tag: tag, payload: payload))
+        }
+    }
+
+    func tagged() throws -> JSON {
+        switch self {
+        case .dict(let map): return ["map": try map.mapValues { try $0.tagged() }]
+        case .array(let list): return ["list": try list.map { try $0.tagged() }]
+        case .text(let text): return ["text": text]
+        case .scalar(let scalar): return try scalar.tagged()
+        }
+    }
+}
+
+extension Span {
+    init(tagged item: JSON) throws {
+        if let block = item["block"] as? JSON {
+            self = .block(try block.mapValues(AutomergeValue.init(tagged:)))
+            return
+        }
+        let marks = try (item["marks"] as? JSON ?? [:]).mapValues { mark -> ScalarValue in
+            guard let (tag, payload) = (mark as? JSON)?.first else { throw Invalid("Expected tagged value") }
+            return try ScalarValue(tag: tag, payload: payload)
+        }
+        self = .text(try required(item["text"] as? String), marks: marks)
+    }
+
+    func tagged() throws -> JSON {
+        switch self {
+        case .block(let block): return ["block": try block.mapValues { try $0.tagged() }]
+        case .text(let text, let marks) where marks.isEmpty: return ["text": text]
+        case .text(let text, let marks): return ["text": text, "marks": try marks.mapValues { try $0.tagged() }]
+        }
+    }
+}
+
 extension Document {
     func read(_ obj: ObjId, _ prop: Prop) throws -> Value {
         let value: Value?
@@ -119,6 +175,9 @@ extension Document {
                 let value = mutation[4] as? String
             else { throw Invalid("Invalid text splice") }
             try spliceText(obj: text, start: start, delete: count, value: value)
+        case "mark", "unmark", "splitBlock", "joinBlock", "updateSpans":
+            guard case .Object(let text, .Text) = try read(obj, prop) else { throw Invalid("Expected text") }
+            try editRichText(text, action, Array(mutation.dropFirst(2)))
         case "put", "insert":
             guard let item = mutation.last as? JSON, let (tag, payload) = item.first else {
                 throw Invalid("Expected tagged value")
@@ -143,6 +202,39 @@ extension Document {
                 }
             }
         default: throw Invalid("Unknown mutation \(action)")
+        }
+    }
+
+    private func editRichText(_ text: ObjId, _ action: String, _ fields: [Any]) throws {
+        if action == "updateSpans" {
+            guard fields.count == 2, let spans = fields[0] as? [JSON], let expand = fields[1] as? JSON else {
+                throw Invalid("Invalid spans")
+            }
+            return try updateSpans(
+                obj: text,
+                spans: spans.map(Span.init(tagged:)),
+                defaultExpand: ExpandMark(named: expand["default"]),
+                expandByMark: (expand["marks"] as? JSON ?? [:]).mapValues(ExpandMark.init(named:))
+            )
+        }
+        let start = try required(fields.first as? UInt64, "Invalid index")
+        switch action {
+        case "joinBlock": try joinBlock(obj: text, index: start)
+        case "splitBlock":
+            let block = try required(fields.last as? JSON).mapValues(AutomergeValue.init(tagged:))
+            try splitBlock(obj: text, index: start, block: block)
+        default:
+            guard fields.count >= 4, let end = fields[1] as? UInt64, let name = fields[2] as? String else {
+                throw Invalid("Invalid mark")
+            }
+            let expand = try ExpandMark(named: fields.last)
+            if action == "unmark" {
+                try unmark(obj: text, start: start, end: end, expand: expand, name: name)
+            } else if case .scalar(let value) = try AutomergeValue(tagged: fields[3]) {
+                try mark(obj: text, start: start, end: end, expand: expand, name: name, value: value)
+            } else {
+                throw Invalid("Expected scalar mark")
+            }
         }
     }
 }

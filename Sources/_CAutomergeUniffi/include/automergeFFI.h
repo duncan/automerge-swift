@@ -253,14 +253,9 @@ uint64_t uniffi_uniffi_automerge_fn_clone_doc(uint64_t handle, RustCallStatus *_
 void uniffi_uniffi_automerge_fn_free_doc(uint64_t handle, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_CONSTRUCTOR_DOC_LOAD
-#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_CONSTRUCTOR_DOC_LOAD
-uint64_t uniffi_uniffi_automerge_fn_constructor_doc_load(RustBuffer bytes, RustCallStatus *_Nonnull out_status
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_CONSTRUCTOR_DOC_LOAD_WITH_TEXT_ENCODING
 #define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_CONSTRUCTOR_DOC_LOAD_WITH_TEXT_ENCODING
-uint64_t uniffi_uniffi_automerge_fn_constructor_doc_load_with_text_encoding(RustBuffer bytes, RustBuffer text_encoding, RustCallStatus *_Nonnull out_status
+uint64_t uniffi_uniffi_automerge_fn_constructor_doc_load_with_text_encoding(RustBuffer bytes, RustBuffer text_encoding, RustBuffer author, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_CONSTRUCTOR_DOC_NEW
@@ -276,7 +271,7 @@ uint64_t uniffi_uniffi_automerge_fn_constructor_doc_new_with_actor(RustBuffer ac
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_CONSTRUCTOR_DOC_NEW_WITH_TEXT_ENCODING
 #define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_CONSTRUCTOR_DOC_NEW_WITH_TEXT_ENCODING
-uint64_t uniffi_uniffi_automerge_fn_constructor_doc_new_with_text_encoding(RustBuffer text_encoding, RustCallStatus *_Nonnull out_status
+uint64_t uniffi_uniffi_automerge_fn_constructor_doc_new_with_text_encoding(RustBuffer text_encoding, RustBuffer author, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_CONSTRUCTOR_DOC_RESCUE
@@ -1542,12 +1537,6 @@ uint16_t uniffi_uniffi_automerge_checksum_method_syncstate_reset(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_SYNCSTATE_THEIR_HEADS
 #define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_SYNCSTATE_THEIR_HEADS
 uint16_t uniffi_uniffi_automerge_checksum_method_syncstate_their_heads(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_CONSTRUCTOR_DOC_LOAD
-#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_CONSTRUCTOR_DOC_LOAD
-uint16_t uniffi_uniffi_automerge_checksum_constructor_doc_load(void
     
 );
 #endif

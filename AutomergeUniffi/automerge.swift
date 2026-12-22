@@ -735,7 +735,7 @@ public protocol DocProtocol: AnyObject, Sendable {
     
     func save()  -> [UInt8]
     
-    func setActor(actor: ActorId) 
+    func setActor(actor: ActorId) throws 
     
     func setAuthor(author: [UInt8]?) 
     
@@ -829,21 +829,13 @@ public convenience init() {
     }
 
     
-public static func load(bytes: [UInt8])throws  -> Doc  {
-    return try  FfiConverterTypeDoc_lift(try rustCallWithError(FfiConverterTypeLoadError_lift) {
-        uniffiCallStatus in
-    uniffi_uniffi_automerge_fn_constructor_doc_load(
-        FfiConverterSequenceUInt8.lower(bytes),uniffiCallStatus
-    )
-})
-}
-    
-public static func loadWithTextEncoding(bytes: [UInt8], textEncoding: TextEncoding)throws  -> Doc  {
+public static func loadWithTextEncoding(bytes: [UInt8], textEncoding: TextEncoding, author: [UInt8]?)throws  -> Doc  {
     return try  FfiConverterTypeDoc_lift(try rustCallWithError(FfiConverterTypeLoadError_lift) {
         uniffiCallStatus in
     uniffi_uniffi_automerge_fn_constructor_doc_load_with_text_encoding(
         FfiConverterSequenceUInt8.lower(bytes),
-        FfiConverterTypeTextEncoding_lower(textEncoding),uniffiCallStatus
+        FfiConverterTypeTextEncoding_lower(textEncoding),
+        FfiConverterOptionSequenceUInt8.lower(author),uniffiCallStatus
     )
 })
 }
@@ -857,11 +849,12 @@ public static func newWithActor(actor: ActorId) -> Doc  {
 })
 }
     
-public static func newWithTextEncoding(textEncoding: TextEncoding) -> Doc  {
+public static func newWithTextEncoding(textEncoding: TextEncoding, author: [UInt8]?) -> Doc  {
     return try!  FfiConverterTypeDoc_lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_uniffi_automerge_fn_constructor_doc_new_with_text_encoding(
-        FfiConverterTypeTextEncoding_lower(textEncoding),uniffiCallStatus
+        FfiConverterTypeTextEncoding_lower(textEncoding),
+        FfiConverterOptionSequenceUInt8.lower(author),uniffiCallStatus
     )
 })
 }
@@ -1591,7 +1584,7 @@ open func save() -> [UInt8]  {
 })
 }
     
-open func setActor(actor: ActorId)  {try! rustCall() {
+open func setActor(actor: ActorId)throws   {try rustCallWithError(FfiConverterTypeDocError_lift) {
         uniffiCallStatus in
     uniffi_uniffi_automerge_fn_method_doc_set_actor(
             self.uniffiCloneHandle(),
@@ -4851,7 +4844,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_uniffi_automerge_checksum_method_doc_save() != 33451) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_uniffi_automerge_checksum_method_doc_set_actor() != 47638) {
+    if (uniffi_uniffi_automerge_checksum_method_doc_set_actor() != 3446) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_uniffi_automerge_checksum_method_doc_set_author() != 23219) {
@@ -4911,10 +4904,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_uniffi_automerge_checksum_method_syncstate_their_heads() != 8128) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_uniffi_automerge_checksum_constructor_doc_load() != 19128) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_uniffi_automerge_checksum_constructor_doc_load_with_text_encoding() != 4327) {
+    if (uniffi_uniffi_automerge_checksum_constructor_doc_load_with_text_encoding() != 64376) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_uniffi_automerge_checksum_constructor_doc_new() != 57529) {
@@ -4923,7 +4913,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_uniffi_automerge_checksum_constructor_doc_new_with_actor() != 65057) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_uniffi_automerge_checksum_constructor_doc_new_with_text_encoding() != 29105) {
+    if (uniffi_uniffi_automerge_checksum_constructor_doc_new_with_text_encoding() != 20395) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_uniffi_automerge_checksum_constructor_doc_rescue() != 63862) {

@@ -44,9 +44,11 @@ mod tests {
     #[test]
     fn ids_of_the_same_object_have_the_same_bytes_after_a_merge_moves_its_actor() {
         // The fork's actor sorts first, so merging it moves the document's actor from index 0 to 1.
-        let mut doc = AutoCommit::new().with_actor(ActorId::from([0xFF; 16]));
+        let mut doc = AutoCommit::new()
+            .with_actor(ActorId::from([0xFF; 16]))
+            .unwrap();
         let text = doc.put_object(am::ROOT, "text", am::ObjType::Text).unwrap();
-        let mut fork = doc.fork().with_actor(ActorId::from([0x00; 16]));
+        let mut fork = doc.fork().with_actor(ActorId::from([0x00; 16])).unwrap();
         fork.splice_text(&text, 0, 0, "hello").unwrap();
         doc.merge(&mut fork).unwrap();
         let (_, text_after_merge) = doc.get(am::ROOT, "text").unwrap().unwrap();

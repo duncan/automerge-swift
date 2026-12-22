@@ -119,37 +119,60 @@ class AuthorsTestCase: XCTestCase {
         XCTAssertEqual(change.recordedAuthor, alice)
     }
 
-    func testAnActorThatHasMadeAChangeKeepsNoAuthor() throws {
+    func testAnActorWithChangesUnderNoAuthorCantTakeOne() throws {
         let chosen = ActorId()
         let doc = Document()
         doc.actor = chosen
         _ = try makeChange(doc, value: "one")
 
         doc.setAuthor(alice)
+        let alicesActor = doc.actor
+        XCTAssertThrowsError(try doc.setActor(chosen))
         doc.actor = chosen
-        let change = try makeChange(doc, value: "two")
+        XCTAssertEqual(doc.actor, alicesActor, "Assigning a refused actor keeps the current one")
 
-        XCTAssertEqual(change.actorId, chosen)
-        XCTAssertNil(change.recordedAuthor, "Only an actor's first change records an author")
+        let change = try makeChange(doc, value: "two")
+        XCTAssertEqual(change.actorId, alicesActor)
+        XCTAssertEqual(change.recordedAuthor, alice)
         XCTAssertNil(doc.author(for: chosen))
     }
 
-    func testAReusedActorKeepsItsEarlierAuthor() throws {
+    func testAnActorCantBeReusedByAnotherAuthor() throws {
         let reused = ActorId()
         let doc = Document()
         doc.setAuthor(alice)
-        doc.actor = reused
+        try doc.setActor(reused)
         _ = try makeChange(doc, value: "alice")
 
-        let loaded = try Document(doc.save())
-        loaded.setAuthor(bob)
-        loaded.actor = reused
-        let change = try makeChange(loaded, value: "bob")
+        let loaded = try Document(doc.save(), author: bob)
+        XCTAssertThrowsError(try loaded.setActor(reused))
+        _ = try makeChange(loaded, value: "bob")
+        XCTAssertEqual(loaded.author(for: reused), alice)
+        XCTAssertEqual(loaded.authors, [alice, bob])
 
-        XCTAssertEqual(loaded.author, bob, "The document reports the author it was given")
-        XCTAssertNil(change.recordedAuthor)
-        XCTAssertEqual(loaded.author(for: reused), alice, "but the actor's changes keep its first author")
-        XCTAssertEqual(loaded.authors, [alice])
+        let anonymous = try Document(doc.save())
+        XCTAssertThrowsError(try anonymous.setActor(reused), "A document with no author can't use it either")
+    }
+
+    func testChangingTheAuthorKeepsTrackOfWhatWasEncoded() throws {
+        let doc = Document(author: alice)
+        _ = try makeChange(doc, key: "one")
+        let peer = try Document(doc.encodeNewChanges())
+        _ = try makeChange(doc, key: "two")
+        doc.setAuthor(bob)
+        XCTAssertEqual(doc.author, bob)
+
+        _ = try makeChange(doc, key: "three")
+        let encoded = doc.encodeNewChanges()
+        XCTAssertThrowsError(try Document(encoded), "It holds only what came after the first encoding")
+        try peer.applyEncodedChanges(encoded: encoded)
+        XCTAssertEqual(peer.heads(), doc.heads())
+        XCTAssertEqual(doc.encodeNewChanges(), Data())
+
+        _ = try makeChange(doc, key: "four")
+        _ = doc.save()
+        doc.setAuthor(alice)
+        XCTAssertEqual(doc.encodeNewChanges(), Data(), "Saving counts as encoding")
     }
 
     func testAnActorCanBeReusedWithTheSameAuthor() throws {

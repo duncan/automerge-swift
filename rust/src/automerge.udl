@@ -192,17 +192,16 @@ interface Doc {
     constructor();
     [Name=new_with_actor]
     constructor(ActorId actor);
-    [Name=load, Throws=LoadError]
-    constructor(sequence<u8> bytes);
     [Name=load_with_text_encoding, Throws=LoadError]
-    constructor(sequence<u8> bytes, TextEncoding text_encoding);
+    constructor(sequence<u8> bytes, TextEncoding text_encoding, sequence<u8>? author);
     [Name=rescue, Throws=LoadError]
     constructor(sequence<u8> bytes, TextEncoding text_encoding);
     [Name=new_with_text_encoding]
-    constructor(TextEncoding text_encoding);
+    constructor(TextEncoding text_encoding, sequence<u8>? author);
 
     ActorId actor_id();
     TextEncoding text_encoding();
+    [Throws=DocError]
     void set_actor(ActorId actor);
     sequence<u8>? author();
     void set_author(sequence<u8>? author);

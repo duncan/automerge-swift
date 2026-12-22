@@ -36,7 +36,7 @@ format change.
 
 ## `upstream/`
 
-Copied unchanged from the Rust `automerge` crate, version 0.12.0 (the version in `rust/Cargo.toml`),
+Copied unchanged from the Rust `automerge` crate, version 0.13.0 (the version in `rust/Cargo.toml`),
 which is MIT licensed like this package:
 
 - `upstream/fixtures/` from `rust/automerge/tests/fixtures`

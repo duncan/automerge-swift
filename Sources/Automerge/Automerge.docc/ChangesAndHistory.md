@@ -46,7 +46,7 @@ A few rules explain the rest of the API:
 
 - **An actor has one author.** Automerge stores the author in the actor's first change, and it applies to all the actor's changes. That is why ``Change/recordedAuthor`` is `nil` for most changes, and why you look up authors with ``Document/author(of:)`` or ``Document/author(for:)``.
 - **Changing the author changes the actor.** ``Document/setAuthor(_:)`` gives the document a new, random actor, after saving any changes in progress under the previous author.
-- **Let the document choose its actors.** If you set ``Document/actor`` to one that has already made changes, those changes keep the author they started with, and Automerge reports no error. ``Document/author`` then tells you the author you asked for, while ``Document/author(for:)`` tells you the one that was recorded.
+- **Let the document choose its actors.** A document can't use an actor whose changes have a different author from its own, and having no author counts as different from having one. ``Document/setActor(_:)`` throws if you try, and assigning ``Document/actor`` leaves it as it is.
 - **Lookups see finished changes.** ``Document/authors``, ``Document/author(for:)``, and ``Document/actors(for:)`` include a change once the document has saved or synced it, or you've called ``Document/heads()`` or ``Document/commitWith(message:timestamp:)``. Edits still in progress aren't included.
 
 Both ``Document/fork()`` and ``Document/forkAt(heads:)`` keep the document's author.

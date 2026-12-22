@@ -13,14 +13,9 @@ path = "uniffi-bindgen.rs"
 required-features = ["uniffi/cli"]
 
 [dependencies]
-automerge = { version = "0.12.0", default-features = false }
+automerge = { version = "0.13.0", default-features = false }
 thiserror = "1.0.38"
 uniffi = "0.32.2"
 
 [build-dependencies]
 uniffi = { version = "0.32.2", features = ["build"] }
-
-# 0.12.0's debug-only slow cursor lookup disagrees with the production path
-# for deleted elements (op_set.rs, seek_list_opid). Recheck on core upgrade.
-[profile.dev.package.automerge]
-debug-assertions = false

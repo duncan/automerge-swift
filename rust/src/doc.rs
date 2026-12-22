@@ -52,28 +52,44 @@ pub(crate) fn to_delete_count(value: i64) -> isize {
     isize::try_from(value).unwrap_or(if value < 0 { isize::MIN } else { isize::MAX })
 }
 
-pub struct Doc(RwLock<automerge::AutoCommit>);
+/// A document, behind locks because Swift can hold it from any thread.
+///
+/// The second field holds the heads that `encode_new_changes` has reached. automerge keeps its own
+/// for `save_incremental`, but `set_author` replaces the automerge document with a fork, which
+/// starts again from nothing. Lock the document before it.
+pub struct Doc(RwLock<automerge::AutoCommit>, RwLock<Vec<am::ChangeHash>>);
 
 // These are okay because on the swift side we wrap all accesses of the
 // document to ensure they are only accessed from a single thread
 unsafe impl Send for Doc {}
 unsafe impl Sync for Doc {}
 
+/// Only an attested document can refuse to sync or to change its author, and this wrapper never makes or loads one.
+const NEVER_ATTESTED: &str = "the document isn't attested";
+
+impl From<am::AutoCommit> for Doc {
+    fn from(doc: am::AutoCommit) -> Self {
+        Self(RwLock::new(doc), RwLock::default())
+    }
+}
+
 impl Doc {
     pub(crate) fn new() -> Self {
-        Self(RwLock::new(automerge::AutoCommit::default()))
+        Self::from(automerge::AutoCommit::default())
     }
 
     pub(crate) fn new_with_actor(actor: ActorId) -> Self {
-        Self(RwLock::new(
-            am::AutoCommit::default().with_actor(actor.into()),
-        ))
+        let doc = Self::new();
+        doc.set_actor(actor)
+            .expect("a new document has no changes that could bind the actor to an author");
+        doc
     }
 
-    pub fn new_with_text_encoding(text_encoding: TextEncoding) -> Self {
-        Self(RwLock::new(am::AutoCommit::new_with_encoding(
-            text_encoding.into(),
-        )))
+    pub fn new_with_text_encoding(text_encoding: TextEncoding, author: Option<Vec<u8>>) -> Self {
+        let config = am::Config::default()
+            .text_encoding(text_encoding.into())
+            .author(author.map(am::Author::from));
+        Self::from(am::AutoCommit::from_config(config))
     }
 
     pub fn text_encoding(&self) -> TextEncoding {
@@ -84,8 +100,12 @@ impl Doc {
         crate::lock::read(&self.0).get_actor().into()
     }
 
-    pub fn set_actor(&self, actor: ActorId) {
-        crate::lock::write(&self.0).set_actor(actor.into());
+    /// Fails if the actor already has changes under a different author, or under none.
+    // automerge prefers to choose actors itself, but tests and tools need to fix them.
+    #[allow(deprecated)]
+    pub fn set_actor(&self, actor: ActorId) -> Result<(), DocError> {
+        crate::lock::write(&self.0).set_actor(actor.into())?;
+        Ok(())
     }
 
     pub fn author(&self) -> Option<Vec<u8>> {
@@ -93,8 +113,15 @@ impl Doc {
         doc.get_author().map(|author| author.as_bytes().to_vec())
     }
 
+    /// automerge fixes a document's author when it's created, so this replaces the document with a
+    /// fork that has the new author and a new actor.
     pub fn set_author(&self, author: Option<Vec<u8>>) {
-        crate::lock::write(&self.0).set_author(author.map(am::Author::from));
+        let mut doc = crate::lock::write(&self.0);
+        let author = author.map(am::Author::from);
+        if author.as_ref() != doc.get_author() {
+            let fork = doc.fork_with_author(author).expect(NEVER_ATTESTED);
+            *doc = fork;
+        }
     }
 
     pub fn authors(&self) -> Vec<Vec<u8>> {
@@ -441,9 +468,14 @@ impl Doc {
         } else {
             CursorPosition::Index(index)
         };
-        doc.get_cursor_moving(&obj, cursor_position, Some(&heads), move_cursor.into())
-            .map(|c| c.into())
-            .map_err(|error| DocError::Internal(error))
+        doc.get_cursor_moving(
+            &obj,
+            cursor_position,
+            Some((&heads).into()),
+            move_cursor.into(),
+        )
+        .map(|c| c.into())
+        .map_err(|error| DocError::Internal(error))
     }
 
     pub fn cursor_position(&self, obj: ObjId, cursor: Cursor) -> Result<u64, DocError> {
@@ -466,7 +498,7 @@ impl Doc {
             .into_iter()
             .map(am::ChangeHash::from)
             .collect::<Vec<_>>();
-        doc.get_cursor_position(obj, &cursor.into(), Some(&heads))
+        doc.get_cursor_position(obj, &cursor.into(), Some((&heads).into()))
             .map(|cursor| cursor as u64)
             .map_err(|error| DocError::Internal(error))
     }
@@ -667,11 +699,11 @@ impl Doc {
             .collect::<Vec<_>>();
         let index = match position {
             Position::Cursor { position: cursor } => {
-                doc.get_cursor_position(obj.clone(), &cursor.into(), Some(&heads))?
+                doc.get_cursor_position(obj.clone(), &cursor.into(), Some((&heads).into()))?
             }
             Position::Index { position: index } => to_index(index),
         };
-        let markset = doc.get_marks(obj, index, Some(&heads))?;
+        let markset = doc.get_marks(obj, index, Some((&heads).into()))?;
         Ok(Mark::from_markset(markset, index as u64))
     }
 
@@ -819,21 +851,22 @@ impl Doc {
 
     pub fn save(&self) -> Vec<u8> {
         let mut doc = crate::lock::write(&self.0);
-        doc.save()
-    }
-
-    pub fn load(bytes: Vec<u8>) -> Result<Self, LoadError> {
-        let ac = automerge::AutoCommit::load(bytes.as_slice())?;
-        Ok(Doc(RwLock::new(ac)))
+        let bytes = doc.save();
+        *crate::lock::write(&self.1) = doc.get_heads();
+        bytes
     }
 
     pub fn load_with_text_encoding(
         bytes: Vec<u8>,
         text_encoding: TextEncoding,
+        author: Option<Vec<u8>>,
     ) -> Result<Self, LoadError> {
-        let options = am::LoadOptions::new().text_encoding(text_encoding.into());
+        let mut options = am::LoadOptions::new().text_encoding(text_encoding.into());
+        if let Some(author) = author {
+            options = options.author(am::Author::from(author));
+        }
         let ac = automerge::AutoCommit::load_with_options(bytes.as_slice(), options)?;
-        Ok(Doc(RwLock::new(ac)))
+        Ok(Self::from(ac))
     }
 
     /// Recovers the current contents of a document that fails to load, as a new document whose
@@ -846,13 +879,13 @@ impl Doc {
         if let am::hydrate::Value::Map(root) = value {
             ac.init_root_from_hydrate(&root)?;
         }
-        Ok(Doc(RwLock::new(ac)))
+        Ok(Self::from(ac))
     }
 
     pub fn generate_sync_message(&self, sync_state: Arc<SyncState>) -> Option<Vec<u8>> {
         let mut doc = crate::lock::write(&self.0);
         let mut state = crate::lock::write(&sync_state.0);
-        let sync = doc.sync();
+        let sync = doc.sync().expect(NEVER_ATTESTED);
         sync.generate_sync_message(&mut state)
             .map(|msg| msg.encode())
     }
@@ -866,7 +899,7 @@ impl Doc {
             am::sync::Message::decode(&message).map_err(|_| ReceiveSyncError::InvalidMessage)?;
         let mut doc = crate::lock::write(&self.0);
         let mut state = crate::lock::write(&sync_state.0);
-        doc.sync().receive_sync_message(&mut state, message)?;
+        doc.sync()?.receive_sync_message(&mut state, message)?;
         Ok(())
     }
 
@@ -880,14 +913,14 @@ impl Doc {
         let doc = crate::lock::write(&self.0);
         let mut state = crate::lock::write(&sync_state.0);
         Self::do_with_patches(doc, move |doc| {
-            doc.sync().receive_sync_message(&mut state, message)?;
+            doc.sync()?.receive_sync_message(&mut state, message)?;
             Ok(())
         })
     }
 
     pub fn fork(&self) -> Arc<Self> {
         let mut doc = crate::lock::write(&self.0);
-        Arc::new(Self(RwLock::new(doc.fork())))
+        Arc::new(Self::from(doc.fork()))
     }
 
     pub fn fork_at(&self, heads: Vec<ChangeHash>) -> Result<Arc<Self>, DocError> {
@@ -896,15 +929,8 @@ impl Doc {
             .into_iter()
             .map(am::ChangeHash::from)
             .collect::<Vec<_>>();
-        let mut new = doc.fork_at(&heads)?;
-        // automerge 0.7's fork_at creates the fork with the default text encoding. Later versions keep the
-        // document's encoding, and then this does nothing.
-        let text_encoding = doc.text_encoding();
-        if new.text_encoding() != text_encoding {
-            let options = am::LoadOptions::new().text_encoding(text_encoding);
-            new = automerge::AutoCommit::load_with_options(&new.save(), options)?;
-        }
-        Ok(Arc::new(Self(RwLock::new(new))))
+        let new = doc.fork_at(&heads)?;
+        Ok(Arc::new(Self::from(new)))
     }
 
     pub fn heads(&self) -> Vec<ChangeHash> {
@@ -989,7 +1015,12 @@ impl Doc {
 
     pub fn encode_new_changes(&self) -> Vec<u8> {
         let mut doc = crate::lock::write(&self.0);
-        doc.save_incremental()
+        let mut encoded = crate::lock::write(&self.1);
+        let bytes = doc.save_after(&encoded);
+        if !bytes.is_empty() {
+            *encoded = doc.get_heads();
+        }
+        bytes
     }
 
     pub fn encode_changes_since(&self, heads: Vec<ChangeHash>) -> Result<Vec<u8>, DocError> {
@@ -1093,7 +1124,7 @@ fn block_value<R: am::ReadDoc>(
     let Some((am::Value::Object(am::ObjType::Map), id)) = element else {
         return Ok(None);
     };
-    match doc.hydrate(&id, heads)? {
+    match doc.hydrate(&id, heads.map(Into::into))? {
         am::hydrate::Value::Map(map) => Ok(Some(hydrated_map(&map))),
         _ => Ok(None),
     }
@@ -1154,8 +1185,8 @@ fn element_ids(
     let mut index = start as usize;
     if text && index > 0 {
         // A cursor points at the element covering a position, so its position is that element's start.
-        let cursor = doc.get_cursor(obj, index, heads)?;
-        index = doc.get_cursor_position(obj, &cursor, heads)?;
+        let cursor = doc.get_cursor(obj, index, heads.map(Into::into))?;
+        index = doc.get_cursor_position(obj, &cursor, heads.map(Into::into))?;
     }
     let encoding = doc.text_encoding();
     let mut ids = Vec::new();
@@ -1210,7 +1241,7 @@ fn element_position(
     // A cursor is attached to an element's ID, written `counter@actor`.
     let cursor = am::Cursor::try_from(format!("{counter}@{actor}").as_str())?;
     // A deleted element's cursor resolves to the position after it, so check that the element there is this one.
-    let index = match doc.get_cursor_position(obj, &cursor, heads) {
+    let index = match doc.get_cursor_position(obj, &cursor, heads.map(Into::into)) {
         Ok(index) => index,
         Err(am::AutomergeError::InvalidCursor(_)) => return Ok(None),
         Err(error) => return Err(error.into()),

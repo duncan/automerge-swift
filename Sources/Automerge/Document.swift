@@ -49,7 +49,11 @@ public final class Document: @unchecked Sendable {
 
     var reportingLogLevel: LogVerbosity
 
-    /// The actor ID of this document
+    /// The actor ID of this document.
+    ///
+    /// Usually, let the document choose its actor. An actor belongs to the author of its first change, or to no
+    /// author. Assigning one whose changes don't match this document's ``author`` leaves the actor as it is.
+    /// To find out when that happens, use ``setActor(_:)``.
     public var actor: ActorId {
         get {
             lock {
@@ -57,9 +61,17 @@ public final class Document: @unchecked Sendable {
             }
         }
         set {
-            lock {
-                self.doc.wrapErrors { $0.setActor(actor: [UInt8](newValue.data)) }
-            }
+            try? setActor(newValue)
+        }
+    }
+
+    /// Sets the actor ID of this document, or throws if the actor belongs to a different author.
+    ///
+    /// - Parameter actor: The actor to make changes as from now on. If it has already made changes in this
+    /// document, they must have the same author as ``author``, or none if that is `nil`.
+    public func setActor(_ actor: ActorId) throws {
+        try lock {
+            try self.doc.wrapErrors { try $0.setActor(actor: [UInt8](actor.data)) }
         }
     }
 
@@ -90,8 +102,8 @@ public final class Document: @unchecked Sendable {
     ///
     /// Setting the author the document already has does nothing. Pass `nil` to stop attributing changes.
     ///
-    /// > Important: Set the author first, and let the document choose its ``actor``. If you assign an actor
-    /// that has already made changes, those changes keep the author they started with.
+    /// > Important: Set the author first, and let the document choose its ``actor``. An actor that has made
+    /// changes under one author can't make them under another.
     ///
     /// For more, see <doc:ChangesAndHistory#Authors-and-actors>.
     ///
@@ -163,9 +175,11 @@ public final class Document: @unchecked Sendable {
         author: AuthorId? = nil,
         logLevel: LogVerbosity = .errorOnly
     ) {
-        doc = WrappedDoc(Doc.newWithTextEncoding(textEncoding: textEncoding.ffi_textEncoding))
+        doc = WrappedDoc(Doc.newWithTextEncoding(
+            textEncoding: textEncoding.ffi_textEncoding,
+            author: author.map { [UInt8]($0.data) }
+        ))
         self.reportingLogLevel = logLevel
-        if let author { setAuthor(author) }
     }
 
     /// Creates a new document from the data that you provide.
@@ -184,10 +198,8 @@ public final class Document: @unchecked Sendable {
     ///   - author: The author to attribute this document's changes to. It isn't stored in the data, so provide
     ///   it each time you load the document. See ``setAuthor(_:)``.
     ///   - logLevel: The level at which to generate logs into unified logging from actions within this document.
-    public init(_ bytes: Data, author: AuthorId? = nil, logLevel: LogVerbosity = .errorOnly) throws {
-        doc = try WrappedDoc { try Doc.load(bytes: Array(bytes)) }
-        self.reportingLogLevel = logLevel
-        if let author { setAuthor(author) }
+    public convenience init(_ bytes: Data, author: AuthorId? = nil, logLevel: LogVerbosity = .errorOnly) throws {
+        try self.init(bytes, textEncoding: .unicodeScalar, author: author, logLevel: logLevel)
     }
 
     /// Creates a new document from the data that you provide, using the text encoding you choose.
@@ -210,10 +222,13 @@ public final class Document: @unchecked Sendable {
         logLevel: LogVerbosity = .errorOnly
     ) throws {
         doc = try WrappedDoc {
-            try Doc.loadWithTextEncoding(bytes: Array(bytes), textEncoding: textEncoding.ffi_textEncoding)
+            try Doc.loadWithTextEncoding(
+                bytes: Array(bytes),
+                textEncoding: textEncoding.ffi_textEncoding,
+                author: author.map { [UInt8]($0.data) }
+            )
         }
         self.reportingLogLevel = logLevel
-        if let author { setAuthor(author) }
     }
 
     /// Recovers the current contents of a document that ``init(_:author:logLevel:)`` can't load.

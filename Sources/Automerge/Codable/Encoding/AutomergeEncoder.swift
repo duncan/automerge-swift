@@ -43,6 +43,9 @@ public struct AutomergeEncoder {
     }
 
     /// Encodes a value you provide into the encoder's Automerge document.
+    ///
+    /// If encoding throws an error, the values written before it stay in the document as uncommitted edits. To keep all
+    /// of them or none, commit first and call ``Document/rollback()`` if encoding fails.
     /// - Parameter value: The value to encode.
     public func encode<T: Encodable>(_ value: T) throws {
         let encoder = AutomergeEncoderImpl(

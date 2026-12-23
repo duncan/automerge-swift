@@ -53,6 +53,18 @@ class ConcurrencyTests: XCTestCase {
         XCTAssertEqual(doc.heads(), heads)
     }
 
+    func testMergingADocumentWithItselfCommitsOpenEdits() throws {
+        for merge in [{ try $0.merge(other: $0) }, { _ = try $0.mergeWithPatches(other: $0) }] as [(Document) throws -> Void] {
+            let doc = Document()
+            try doc.put(obj: ObjId.ROOT, key: "title", value: .String("Hello"))
+
+            try merge(doc)
+
+            XCTAssertEqual(doc.rollback(), 0)
+            XCTAssertEqual(try doc.get(obj: ObjId.ROOT, key: "title"), .Scalar(.String("Hello")))
+        }
+    }
+
     func testMergingInOppositeDirectionsFinishes() throws {
         let one = Document()
         let two = one.fork()

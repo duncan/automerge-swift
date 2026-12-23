@@ -36,6 +36,33 @@ class TimestampRangeTests: XCTestCase {
         XCTAssertEqual(doc.heads(), heads)
     }
 
+    func testACommitTimestampThatDoesNotFitIsLeftOut() throws {
+        for date in [1e20, -1e20, .infinity, -.infinity, .nan].map(Date.init(timeIntervalSince1970:)) {
+            let doc = Document()
+            let none = Date(timeIntervalSince1970: 0)
+
+            let empty = doc.emptyChange(timestamp: date)
+            XCTAssertEqual(doc.change(hash: empty)?.timestamp, none)
+
+            try doc.put(obj: ObjId.ROOT, key: "a", value: .Int(1))
+            doc.commitWith(timestamp: date)
+            XCTAssertEqual(doc.lastLocalChange()?.timestamp, none)
+
+            let edited = try doc.change(at: doc.heads(), timestamp: date) {
+                try $0.put(obj: ObjId.ROOT, key: "a", value: .Int(2))
+            }
+            XCTAssertEqual(try doc.change(hash: XCTUnwrap(edited.first))?.timestamp, none)
+        }
+    }
+
+    func testReadingAndWritingADateBackKeepsItsMilliseconds() throws {
+        // Date counts from 2001, so many of these milliseconds become slightly less than a whole number.
+        for milliseconds in Array(9_155_368_000 ..< 9_155_369_000) + Array(-631_152_001_000 ..< -631_152_000_000) {
+            let stored = ScalarValue.fromFfi(value: .timestamp(value: Int64(milliseconds)))
+            XCTAssertEqual(try stored.toFfi(), .timestamp(value: Int64(milliseconds)))
+        }
+    }
+
     func testDistantDatesRoundTrip() throws {
         let doc = Document()
         for date in [Date.distantPast, .distantFuture] {

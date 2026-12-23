@@ -44,17 +44,7 @@ extension ScalarValue {
         case "f64": self = .F64(Double(bitPattern: try required(UInt64(s, radix: 16))))
         case "time":
             let ms = try required(Int64(s))
-            // ScalarValue truncates Date to milliseconds. If floating-point conversion
-            // crossed the boundary, choose a point inside the requested millisecond.
-            var date = Date(timeIntervalSince1970: Double(ms) / 1000)
-            func encodedMilliseconds(_ date: Date) -> Int64? {
-                Int64(exactly: (date.timeIntervalSince1970 * 1000).rounded(.towardZero))
-            }
-            if encodedMilliseconds(date) != ms {
-                date = Date(timeIntervalSince1970: (Double(ms) + (ms < 0 ? -0.5 : 0.5)) / 1000)
-            }
-            guard encodedMilliseconds(date) == ms else { throw Invalid("Lossy Date conversion: \(ms)") }
-            self = .Timestamp(date)
+            self = .Timestamp(Date(timeIntervalSince1970: Double(ms) / 1000))
         default: throw Invalid("Unsupported scalar \(tag)")
         }
     }

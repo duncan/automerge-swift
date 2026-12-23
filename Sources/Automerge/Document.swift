@@ -1685,13 +1685,14 @@ public final class Document: @unchecked Sendable {
     ///
     /// - Parameters:
     ///   - message: An optional message to attach to the auto-committed change (if any).
-    ///   - timestamp: A timestamp to attach to the auto-committed change (if any), defaulting to Date().
+    ///   - timestamp: A timestamp to attach to the auto-committed change (if any), defaulting to Date(). A date that
+    ///     isn't finite, or that doesn't fit in 64-bit seconds, is stored as 0, which means no timestamp.
     public func commitWith(message: String? = nil, timestamp: Date = Date()) {
         lock {
             sendObjectWillChange()
             defer { sendObjectDidChange() }
             self.doc.wrapErrors {
-                $0.commitWith(msg: message, time: Int64(timestamp.timeIntervalSince1970))
+                $0.commitWith(msg: message, time: changeTime(timestamp))
             }
         }
     }
@@ -1703,7 +1704,8 @@ public final class Document: @unchecked Sendable {
     ///
     /// - Parameters:
     ///   - message: An optional message to attach to the change.
-    ///   - timestamp: A timestamp to attach to the change, defaulting to Date().
+    ///   - timestamp: A timestamp to attach to the change, defaulting to Date(). A date that isn't finite, or that
+    ///     doesn't fit in 64-bit seconds, is stored as 0, which means no timestamp.
     /// - Returns: The hash of the new change, which is now the document's only head.
     @discardableResult
     public func emptyChange(message: String? = nil, timestamp: Date = Date()) -> ChangeHash {
@@ -1711,7 +1713,7 @@ public final class Document: @unchecked Sendable {
             sendObjectWillChange()
             defer { sendObjectDidChange() }
             return ChangeHash(bytes: self.doc.wrapErrors {
-                $0.emptyChange(msg: message, time: Int64(timestamp.timeIntervalSince1970))
+                $0.emptyChange(msg: message, time: changeTime(timestamp))
             })
         }
     }
@@ -1737,7 +1739,8 @@ public final class Document: @unchecked Sendable {
     /// - Parameters:
     ///   - heads: The version to edit. This throws an error if the document doesn't have it.
     ///   - message: An optional message to attach to the change.
-    ///   - timestamp: A timestamp to attach to the change, defaulting to Date().
+    ///   - timestamp: A timestamp to attach to the change, defaulting to Date(). A date that isn't finite, or that
+    ///     doesn't fit in 64-bit seconds, is stored as 0, which means no timestamp.
     ///   - edits: A closure that edits the earlier version.
     /// - Returns: The heads of the earlier version with the edits, or `heads` if there were no edits.
     @discardableResult
@@ -2274,3 +2277,8 @@ fileprivate extension Document {
     func sendObjectDidChange() {}
 }
 #endif
+
+/// The seconds since 1970 to store as a change's time, or 0, which means no time, if they don't fit.
+private func changeTime(_ date: Date) -> Int64 {
+    Int64(exactly: date.timeIntervalSince1970.rounded(.towardZero)) ?? 0
+}

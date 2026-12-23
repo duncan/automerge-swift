@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(os)
+import os // for structured logging
+#endif
 #if canImport(UniformTypeIdentifiers)
 import UniformTypeIdentifiers
 
@@ -35,7 +38,16 @@ extension Document: Transferable {
         DataRepresentation(contentType: .automerge) { document in
             document.save()
         } importing: { data in
-            try Document(data)
+            do {
+                return try Document(data)
+            } catch {
+                // Core Transferable replaces this error with its own, which doesn't say what went wrong.
+                #if canImport(os)
+                Logger(subsystem: "Automerge", category: "Document")
+                    .error("Error decoding transferred Automerge data: \(error, privacy: .public)")
+                #endif
+                throw error
+            }
         }
     }
 }

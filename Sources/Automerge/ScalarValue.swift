@@ -46,7 +46,8 @@ public enum ScalarValue: Equatable, Hashable, Sendable {
         case let .Counter(i):
             return .counter(value: i)
         case let .Timestamp(date):
-            let milliseconds = (date.timeIntervalSince1970 * 1000).rounded(.towardZero)
+            // Date counts from 2001, so a whole millisecond can come back as slightly less. Round to the nearest one.
+            let milliseconds = (date.timeIntervalSince1970 * 1000).rounded()
             guard let value = Int64(exactly: milliseconds) else {
                 throw AutomergeUniffi.DocError.Internal(
                     message: "The date is outside the range Automerge can store in 64-bit milliseconds"

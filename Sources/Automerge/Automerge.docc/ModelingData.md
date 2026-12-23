@@ -41,7 +41,8 @@ Automerge maintains more type information than JSON, representing a number of di
 `Bytes` scalar values are a buffer of bytes, represented in Swift by `Data`.
 
 `Timestamp` is a specific date/time location.
-The ``ScalarValue/Timestamp(_:)`` representation uses an `Int64` value to represent the number of seconds since epoch (UTC midnight, Jan 1, 1970).
+The ``ScalarValue/Timestamp(_:)`` representation uses an `Int64` value to represent the number of milliseconds since epoch (UTC midnight, Jan 1, 1970).
+Writing a date that isn't finite, or that doesn't fit in that range, throws an error.
 
 ### Creating and updating the schema within an Automerge document
 

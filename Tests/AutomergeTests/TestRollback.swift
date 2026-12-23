@@ -33,7 +33,7 @@ final class RollbackTests: XCTestCase {
             try doc.insert(obj: ObjId.ROOT, index: 0, value: .Int(1))
         }())
         XCTAssertEqual(try doc.get(obj: ObjId.ROOT, key: "title"), .Scalar(.String("After")))
-        doc.rollback()
+        XCTAssertEqual(doc.rollback(), 1, "Only the first edit made an operation")
         XCTAssertEqual(try doc.get(obj: ObjId.ROOT, key: "title"), .Scalar(.String("Before")))
     }
 

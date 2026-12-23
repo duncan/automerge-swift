@@ -42,10 +42,12 @@ pub fn cursor_to_string(cursor: Cursor) -> String {
     am::Cursor::from(cursor).to_string()
 }
 
-/// Reads what `cursor_to_string` writes, or returns `None` for anything else.
+/// Reads what `cursor_to_string` writes, or returns `None` if the string isn't a cursor. The core also reads other
+/// spellings of the same cursor, such as `06@AA` for `6@aa`, and so does this.
 pub fn cursor_from_string(string: String) -> Option<Cursor> {
     // The string can come from anywhere, and the core panics on two kinds of invalid cursor. It slices the
-    // first byte, which has to be a whole character, and it stores counters in 32 bits.
+    // first byte, which has to be a whole character. And it stores counters in 32 bits, so it panics when it
+    // looks up a larger one.
     if string.is_empty() || !string.is_ascii() {
         return None;
     }

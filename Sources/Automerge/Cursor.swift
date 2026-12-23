@@ -24,7 +24,8 @@ typealias FfiMoveCursor = AutomergeUniffi.MoveCursor
 ///
 /// A cursor belongs to one list or text object, and doesn't say which. Save the object's place in the document too,
 /// and look the cursor up in a document that has the change that created its element. Otherwise
-/// ``Document/position(obj:cursor:)`` throws an error.
+/// ``Document/position(obj:cursor:)`` throws an error. A cursor at the start or end of its object has no element, so
+/// it gives a position in any object.
 public struct Cursor: Equatable, Hashable, Sendable {
     var bytes: [UInt8]
 }

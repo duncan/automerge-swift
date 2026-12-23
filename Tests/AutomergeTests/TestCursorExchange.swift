@@ -56,7 +56,8 @@ final class CursorExchangeTests: XCTestCase {
         }
     }
 
-    /// A cursor can come from anywhere, so any of them has to give a position or an error, not crash.
+    /// A cursor can come from anywhere, so any of them has to give a position or an ordinary error. A panic in the
+    /// core arrives as an error too, so tell them apart.
     func testAnyCursorIsSafeToLookUpInAnyObject() throws {
         let (doc, text) = try textDocument("ABC")
         try doc.mark(obj: text, start: 0, end: 2, expand: .both, name: "bold", value: .Boolean(true))
@@ -69,19 +70,24 @@ final class CursorExchangeTests: XCTestCase {
         try doc.delete(obj: list, index: 0)
         try doc.spliceText(obj: text, start: 0, delete: 2)
 
+        func position(_ string: String, _ length: UInt64, _ lookUp: () throws -> UInt64) {
+            do {
+                let position = try lookUp()
+                XCTAssertLessThanOrEqual(position, length, string)
+            } catch {
+                XCTAssertFalse("\(error)".contains("failed unexpectedly"), "\(string): \(error)")
+            }
+        }
         for id in ["3@bb", "3@", "4294967295@aa"] + (0...30).map({ "\($0)@aa" }) {
             for string in [id, "-" + id] {
                 let cursor = try XCTUnwrap(Cursor(string), string)
                 for obj in [text, list, map, ObjId.ROOT] {
                     for heads in [past, doc.heads(), []] {
-                        let length = doc.lengthAt(obj: obj, heads: heads)
-                        if let position = try? doc.position(obj: obj, cursor: cursor, heads: heads) {
-                            XCTAssertLessThanOrEqual(position, length, string)
+                        position(string, doc.lengthAt(obj: obj, heads: heads)) {
+                            try doc.position(obj: obj, cursor: cursor, heads: heads)
                         }
                     }
-                    if let position = try? doc.position(obj: obj, cursor: cursor) {
-                        XCTAssertLessThanOrEqual(position, doc.length(obj: obj), string)
-                    }
+                    position(string, doc.length(obj: obj)) { try doc.position(obj: obj, cursor: cursor) }
                 }
             }
         }

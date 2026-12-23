@@ -42,6 +42,10 @@ public final class Document: @unchecked Sendable {
     ///         processChanges(changes)
     ///     }
     /// }.store(in: &cancellables)
+    /// ```
+    ///
+    /// Reading ``heads()`` or a difference commits any open edits. So while an observer like this one is attached,
+    /// every edit is committed as you make it, and ``rollback()`` can't undo it.
     public lazy var objectDidChange: AnyPublisher<(), Never> = {
         objectDidChangeSubject.eraseToAnyPublisher()
     }()
@@ -1666,9 +1670,12 @@ public final class Document: @unchecked Sendable {
     /// ```
     ///
     /// Committed edits can't be rolled back. Besides ``commitWith(message:timestamp:)``, anything that needs finished
-    /// changes commits first, such as reading ``heads()``, saving, forking, merging or syncing.
+    /// changes commits first, such as reading ``heads()`` or the history, saving, forking, merging or syncing. So do
+    /// setting the ``actor`` and applying changes, even if applying them throws an error. This includes what observers
+    /// of the document do: if one reads ``heads()`` after each edit, there is nothing left to roll back.
     ///
-    /// An ``ObjId`` returned by an edit that you roll back no longer refers to anything, so don't use it again.
+    /// Discard every ``ObjId``, ``Cursor`` and ``ElementId`` that you got from the edits you roll back. Later edits can
+    /// reuse their identifiers, so an old one can come to refer to something else.
     ///
     /// - Returns: The number of operations undone, or `0` if there was nothing to undo.
     @discardableResult

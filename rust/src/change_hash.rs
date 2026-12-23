@@ -4,8 +4,8 @@ pub struct ChangeHash(Vec<u8>);
 
 impl From<ChangeHash> for am::ChangeHash {
     fn from(value: ChangeHash) -> Self {
-        // Can't fail: Swift can't create a ChangeHash or decode one from data, so its bytes always
-        // come from a 32-byte automerge change hash that this library converted.
+        // Can't fail: Swift creates a ChangeHash only from one that this library converted, or from
+        // text or data that it has checked holds 32 bytes.
         let inner: [u8; 32] = value.0.try_into().unwrap();
         am::ChangeHash(inner)
     }

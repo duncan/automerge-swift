@@ -57,7 +57,7 @@ extension AutomergeDecoderImpl: Decoder {
         )
         switch result {
         case let .success(objectId):
-            let objectType = doc.objectType(obj: objectId)
+            let objectType = try doc.objectType(obj: objectId)
             guard case .Map = objectType else {
                 throw DecodingError.typeMismatch([String: Value].self, DecodingError.Context(
                     codingPath: codingPath,
@@ -84,7 +84,7 @@ extension AutomergeDecoderImpl: Decoder {
         )
         switch result {
         case let .success(objectId):
-            let objectType = doc.objectType(obj: objectId)
+            let objectType = try doc.objectType(obj: objectId)
             guard case .List = objectType else {
                 throw DecodingError.typeMismatch([String: Value].self, DecodingError.Context(
                     codingPath: codingPath,

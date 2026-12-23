@@ -49,9 +49,33 @@ public struct SyncState: @unchecked Sendable {
         }
     }
 
+    /// Whether this side ignores the peer's changes.
+    ///
+    /// A read-only side still sends its own changes. It tells the peer that it's read-only, so the peer doesn't send
+    /// any. Setting this back to `false` starts syncing again from the beginning, and asks the peer to send what this
+    /// side ignored.
+    ///
+    /// ``encode()`` doesn't save this, so set it again on a state you create from data.
+    public var isReadOnly: Bool {
+        get { sync { ffi_state.readOnly() } }
+        nonmutating set { sync { ffi_state.setReadOnly(readOnly: newValue) } }
+    }
+
+    /// Whether the peer's last message said that it ignores this side's changes.
+    public var isPeerReadOnly: Bool {
+        sync { ffi_state.peerReadOnly() }
+    }
+
     /// Create a new, empty sync state.
     public init() {
         ffi_state = FfiSyncState()
+    }
+
+    /// Creates a new, empty sync state that can ignore the peer's changes.
+    /// - Parameter readOnly: Whether to ignore the peer's changes while sending this side's. See ``isReadOnly``.
+    public init(readOnly: Bool) {
+        self.init()
+        isReadOnly = readOnly
     }
 
     /// Create a sync state from data.
@@ -68,6 +92,8 @@ public struct SyncState: @unchecked Sendable {
     /// nature of the transport. If a connection has dropped and this can no
     /// longer be relied (messages may have been lost, or may be redelivered
     /// etc. etc.) then you must call ``reset()`` before continuing to synch.
+    ///
+    /// This keeps ``isReadOnly`` as it is.
     public func reset() {
         sync {
             ffi_state.reset()

@@ -11,7 +11,7 @@ use change::{decode_change, Change, ChangeMetadata, DecodeChangeError};
 mod change_hash;
 use change_hash::ChangeHash;
 mod doc;
-use doc::{Doc, DocError, LoadError, ReceiveSyncError};
+use doc::{Doc, DocError, LoadError, ReceiveSyncError, Stats};
 mod element_id;
 use element_id::ElementId;
 mod lock;

@@ -85,7 +85,16 @@ interface SyncState {
 
     void reset();
     sequence<ChangeHash>? their_heads();
+    boolean read_only();
+    void set_read_only(boolean read_only);
+    boolean peer_read_only();
 
+};
+
+dictionary Stats {
+    u64 changes;
+    u64 operations;
+    u64 actors;
 };
 
 dictionary Candidate {
@@ -201,7 +210,7 @@ interface Doc {
     [Name=new_with_actor]
     constructor(ActorId actor);
     [Name=load_with_text_encoding, Throws=LoadError]
-    constructor(sequence<u8> bytes, TextEncoding text_encoding, sequence<u8>? author);
+    constructor(sequence<u8> bytes, TextEncoding text_encoding, sequence<u8>? author, boolean allow_missing_changes);
     [Name=rescue, Throws=LoadError]
     constructor(sequence<u8> bytes, TextEncoding text_encoding);
     [Name=new_with_text_encoding]
@@ -327,6 +336,7 @@ interface Doc {
     u64 length(ObjId obj);
     u64 length_at(ObjId obj, sequence<ChangeHash> heads);
 
+    [Throws=DocError]
     ObjType object_type(ObjId obj);
 
     [Throws=DocError]
@@ -343,8 +353,13 @@ interface Doc {
     sequence<ChangeHash> missing_deps(sequence<ChangeHash> heads);
 
     sequence<Patch> difference(sequence<ChangeHash> before, sequence<ChangeHash> after);
+    [Throws=DocError]
+    sequence<Patch> object_difference(ObjId obj, sequence<ChangeHash> before, sequence<ChangeHash> after, boolean recursive);
+
+    Stats stats();
 
     void commit_with(string? msg, i64 time);
+    ChangeHash empty_change(string? msg, i64 time);
     u64 rollback();
 
     sequence<u8> save();
@@ -355,6 +370,7 @@ interface Doc {
     sequence<Patch> merge_with_patches(Doc other);
 
     sequence<u8>? generate_sync_message(SyncState state);
+    boolean has_our_changes(SyncState state);
     [Throws=ReceiveSyncError]
     void receive_sync_message(SyncState state, sequence<u8> msg);
     [Throws=ReceiveSyncError]

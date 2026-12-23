@@ -651,6 +651,8 @@ public protocol DocProtocol: AnyObject, Sendable {
     
     func elementPositionAt(obj: ObjId, id: ElementId, heads: [ChangeHash]) throws  -> UInt64?
     
+    func emptyChange(msg: String?, time: Int64)  -> ChangeHash
+    
     func encodeChangesSince(heads: [ChangeHash]) throws  -> [UInt8]
     
     func encodeNewChanges()  -> [UInt8]
@@ -680,6 +682,8 @@ public protocol DocProtocol: AnyObject, Sendable {
     func getInList(obj: ObjId, index: UInt64) throws  -> Value?
     
     func getInMap(obj: ObjId, key: String) throws  -> Value?
+    
+    func hasOurChanges(state: SyncState)  -> Bool
     
     func heads()  -> [ChangeHash]
     
@@ -721,7 +725,9 @@ public protocol DocProtocol: AnyObject, Sendable {
     
     func missingDeps(heads: [ChangeHash])  -> [ChangeHash]
     
-    func objectType(obj: ObjId)  -> ObjType
+    func objectDifference(obj: ObjId, before: [ChangeHash], after: [ChangeHash], recursive: Bool) throws  -> [Patch]
+    
+    func objectType(obj: ObjId) throws  -> ObjType
     
     func path(obj: ObjId) throws  -> [PathElement]
     
@@ -756,6 +762,8 @@ public protocol DocProtocol: AnyObject, Sendable {
     func splitBlock(obj: ObjId, index: UInt64) throws  -> ObjId
     
     func splitBlockWithValue(obj: ObjId, index: UInt64, block: [String: HydratedValue]) throws  -> ObjId
+    
+    func stats()  -> Stats
     
     func text(obj: ObjId) throws  -> String
     
@@ -835,13 +843,14 @@ public convenience init() {
     }
 
     
-public static func loadWithTextEncoding(bytes: [UInt8], textEncoding: TextEncoding, author: [UInt8]?)throws  -> Doc  {
+public static func loadWithTextEncoding(bytes: [UInt8], textEncoding: TextEncoding, author: [UInt8]?, allowMissingChanges: Bool)throws  -> Doc  {
     return try  FfiConverterTypeDoc_lift(try rustCallWithError(FfiConverterTypeLoadError_lift) {
         uniffiCallStatus in
     uniffi_uniffi_automerge_fn_constructor_doc_load_with_text_encoding(
         FfiConverterSequenceUInt8.lower(bytes),
         FfiConverterTypeTextEncoding_lower(textEncoding),
-        FfiConverterOptionSequenceUInt8.lower(author),uniffiCallStatus
+        FfiConverterOptionSequenceUInt8.lower(author),
+        FfiConverterBool.lower(allowMissingChanges),uniffiCallStatus
     )
 })
 }
@@ -1143,6 +1152,17 @@ open func elementPositionAt(obj: ObjId, id: ElementId, heads: [ChangeHash])throw
 })
 }
     
+open func emptyChange(msg: String?, time: Int64) -> ChangeHash  {
+    return try!  FfiConverterTypeChangeHash_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_uniffi_automerge_fn_method_doc_empty_change(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionString.lower(msg),
+        FfiConverterInt64.lower(time),uniffiCallStatus
+    )
+})
+}
+    
 open func encodeChangesSince(heads: [ChangeHash])throws  -> [UInt8]  {
     return try  FfiConverterSequenceUInt8.lift(try rustCallWithError(FfiConverterTypeDocError_lift) {
         uniffiCallStatus in
@@ -1302,6 +1322,16 @@ open func getInMap(obj: ObjId, key: String)throws  -> Value?  {
             self.uniffiCloneHandle(),
         FfiConverterTypeObjId_lower(obj),
         FfiConverterString.lower(key),uniffiCallStatus
+    )
+})
+}
+    
+open func hasOurChanges(state: SyncState) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_uniffi_automerge_fn_method_doc_has_our_changes(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeSyncState_lower(state),uniffiCallStatus
     )
 })
 }
@@ -1518,8 +1548,21 @@ open func missingDeps(heads: [ChangeHash]) -> [ChangeHash]  {
 })
 }
     
-open func objectType(obj: ObjId) -> ObjType  {
-    return try!  FfiConverterTypeObjType_lift(try! rustCall() {
+open func objectDifference(obj: ObjId, before: [ChangeHash], after: [ChangeHash], recursive: Bool)throws  -> [Patch]  {
+    return try  FfiConverterSequenceTypePatch.lift(try rustCallWithError(FfiConverterTypeDocError_lift) {
+        uniffiCallStatus in
+    uniffi_uniffi_automerge_fn_method_doc_object_difference(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeObjId_lower(obj),
+        FfiConverterSequenceTypeChangeHash.lower(before),
+        FfiConverterSequenceTypeChangeHash.lower(after),
+        FfiConverterBool.lower(recursive),uniffiCallStatus
+    )
+})
+}
+    
+open func objectType(obj: ObjId)throws  -> ObjType  {
+    return try  FfiConverterTypeObjType_lift(try rustCallWithError(FfiConverterTypeDocError_lift) {
         uniffiCallStatus in
     uniffi_uniffi_automerge_fn_method_doc_object_type(
             self.uniffiCloneHandle(),
@@ -1709,6 +1752,15 @@ open func splitBlockWithValue(obj: ObjId, index: UInt64, block: [String: Hydrate
 })
 }
     
+open func stats() -> Stats  {
+    return try!  FfiConverterTypeStats_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_uniffi_automerge_fn_method_doc_stats(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
 open func text(obj: ObjId)throws  -> String  {
     return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeDocError_lift) {
         uniffiCallStatus in
@@ -1861,7 +1913,13 @@ public protocol SyncStateProtocol: AnyObject, Sendable {
     
     func encode()  -> [UInt8]
     
+    func peerReadOnly()  -> Bool
+    
+    func readOnly()  -> Bool
+    
     func reset() 
+    
+    func setReadOnly(readOnly: Bool) 
     
     func theirHeads()  -> [ChangeHash]?
     
@@ -1945,10 +2003,37 @@ open func encode() -> [UInt8]  {
 })
 }
     
+open func peerReadOnly() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_uniffi_automerge_fn_method_syncstate_peer_read_only(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func readOnly() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_uniffi_automerge_fn_method_syncstate_read_only(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
 open func reset()  {try! rustCall() {
         uniffiCallStatus in
     uniffi_uniffi_automerge_fn_method_syncstate_reset(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+open func setReadOnly(readOnly: Bool)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_uniffi_automerge_fn_method_syncstate_set_read_only(
+            self.uniffiCloneHandle(),
+        FfiConverterBool.lower(readOnly),uniffiCallStatus
     )
 }
 }
@@ -2503,6 +2588,64 @@ public func FfiConverterTypePathElement_lift(_ buf: RustBuffer) throws -> PathEl
 #endif
 public func FfiConverterTypePathElement_lower(_ value: PathElement) -> RustBuffer {
     return FfiConverterTypePathElement.lower(value)
+}
+
+
+public struct Stats: Equatable, Hashable {
+    public var changes: UInt64
+    public var operations: UInt64
+    public var actors: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(changes: UInt64, operations: UInt64, actors: UInt64) {
+        self.changes = changes
+        self.operations = operations
+        self.actors = actors
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Stats: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStats: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Stats {
+        return
+            try Stats(
+                changes: FfiConverterUInt64.read(from: &buf), 
+                operations: FfiConverterUInt64.read(from: &buf), 
+                actors: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Stats, into buf: inout [UInt8]) {
+        FfiConverterUInt64.write(value.changes, into: &buf)
+        FfiConverterUInt64.write(value.operations, into: &buf)
+        FfiConverterUInt64.write(value.actors, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStats_lift(_ buf: RustBuffer) throws -> Stats {
+    return try FfiConverterTypeStats.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStats_lower(_ value: Stats) -> RustBuffer {
+    return FfiConverterTypeStats.lower(value)
 }
 
 
@@ -4886,6 +5029,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_uniffi_automerge_checksum_method_doc_element_position_at() != 5859) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_uniffi_automerge_checksum_method_doc_empty_change() != 17417) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_uniffi_automerge_checksum_method_doc_encode_changes_since() != 56228) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -4929,6 +5075,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_uniffi_automerge_checksum_method_doc_get_in_map() != 57860) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_uniffi_automerge_checksum_method_doc_has_our_changes() != 11179) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_uniffi_automerge_checksum_method_doc_heads() != 19620) {
@@ -4991,7 +5140,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_uniffi_automerge_checksum_method_doc_missing_deps() != 63937) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_uniffi_automerge_checksum_method_doc_object_type() != 17107) {
+    if (uniffi_uniffi_automerge_checksum_method_doc_object_difference() != 35086) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_uniffi_automerge_checksum_method_doc_object_type() != 10576) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_uniffi_automerge_checksum_method_doc_path() != 6512) {
@@ -5045,6 +5197,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_uniffi_automerge_checksum_method_doc_split_block_with_value() != 59597) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_uniffi_automerge_checksum_method_doc_stats() != 9838) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_uniffi_automerge_checksum_method_doc_text() != 22086) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -5075,13 +5230,22 @@ private let initializationResult: InitializationResult = {
     if (uniffi_uniffi_automerge_checksum_method_syncstate_encode() != 35379) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_uniffi_automerge_checksum_method_syncstate_peer_read_only() != 55506) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_uniffi_automerge_checksum_method_syncstate_read_only() != 38133) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_uniffi_automerge_checksum_method_syncstate_reset() != 9601) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_uniffi_automerge_checksum_method_syncstate_set_read_only() != 42967) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_uniffi_automerge_checksum_method_syncstate_their_heads() != 8128) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_uniffi_automerge_checksum_constructor_doc_load_with_text_encoding() != 64376) {
+    if (uniffi_uniffi_automerge_checksum_constructor_doc_load_with_text_encoding() != 11746) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_uniffi_automerge_checksum_constructor_doc_new() != 57529) {

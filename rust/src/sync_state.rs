@@ -31,8 +31,22 @@ impl SyncState {
         let mut s = crate::lock::write(&self.0);
         let encoded = s.encode();
         // Can't fail: this decodes what the line above just encoded.
-        let decoded = am::sync::State::decode(encoded.as_slice()).unwrap();
+        let mut decoded = am::sync::State::decode(encoded.as_slice()).unwrap();
+        // The encoding leaves out this side's choice.
+        decoded.read_only = s.read_only;
         *s = decoded
+    }
+
+    pub fn read_only(&self) -> bool {
+        crate::lock::read(&self.0).read_only
+    }
+
+    pub fn set_read_only(&self, read_only: bool) {
+        crate::lock::write(&self.0).set_read_only(read_only)
+    }
+
+    pub fn peer_read_only(&self) -> bool {
+        crate::lock::read(&self.0).is_peer_read_only()
     }
 
     pub fn their_heads(&self) -> Option<Vec<ChangeHash>> {

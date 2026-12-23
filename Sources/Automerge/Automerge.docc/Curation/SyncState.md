@@ -5,6 +5,7 @@
 ### Creating a SyncState
 
 - ``init()``
+- ``init(readOnly:)``
 - ``init(bytes:)``
 
 ### Serializing SyncState
@@ -18,3 +19,5 @@
 ### Inspecting SyncState
 
 - ``theirHeads``
+- ``isReadOnly``
+- ``isPeerReadOnly``

@@ -7,6 +7,7 @@
 - ``init(textEncoding:author:logLevel:)``
 - ``init(_:author:logLevel:)``
 - ``init(_:textEncoding:author:logLevel:)``
+- ``init(_:textEncoding:author:allowMissingChanges:logLevel:)``
 - ``init(rescuing:textEncoding:logLevel:)``
 - ``LogVerbosity``
 
@@ -17,6 +18,8 @@
 - ``objectType(obj:)``
 - ``path(obj:)``
 - ``lookupPath(path:)``
+- ``statistics()``
+- ``DocumentStatistics``
 
 ### Attributing changes to authors
 
@@ -113,10 +116,12 @@
 - ``changeMetadata(hash:)``
 - ``changeMetadata(since:)``
 - ``lastLocalChange()``
+- ``hasHeads(_:)``
 - ``missingDependencies(heads:)``
 - ``difference(from:to:)``
 - ``difference(since:)``
 - ``difference(to:)``
+- ``difference(obj:from:to:recursive:)``
 
 ### Reading historical map values
 
@@ -150,6 +155,8 @@
 - ``save()``
 - ``commitWith(message:timestamp:)``
 - ``rollback()``
+- ``emptyChange(message:timestamp:)``
+- ``change(at:message:timestamp:_:)``
 - ``encodeNewChanges()``
 - ``encodeChangesSince(heads:)``
 - ``applyEncodedChanges(encoded:)``
@@ -164,6 +171,7 @@
 - ``generateSyncMessage(state:)``
 - ``receiveSyncMessage(state:message:)``
 - ``receiveSyncMessageWithPatches(state:message:)``
+- ``peerHasAllChanges(state:)``
 
 ### Observing Documents
 

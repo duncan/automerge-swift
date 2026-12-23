@@ -40,6 +40,21 @@ pub enum ReceiveSyncError {
     InvalidMessage,
 }
 
+pub struct Stats {
+    pub changes: u64,
+    pub operations: u64,
+    pub actors: u64,
+}
+
+fn commit_options(message: Option<String>, time: i64) -> am::transaction::CommitOptions {
+    let mut options = am::transaction::CommitOptions::default();
+    options.set_time(time);
+    if let Some(message) = message {
+        options.set_message(message);
+    }
+    options
+}
+
 /// Keep impossible indices past the end without overflowing when Hexane adds
 /// one to seek a prefix. Rust allocations cannot exceed isize::MAX bytes.
 pub(crate) fn to_index(value: u64) -> usize {
@@ -445,12 +460,10 @@ impl Doc {
         doc.length_at(obj, &heads) as u64
     }
 
-    pub fn object_type(&self, obj: ObjId) -> ObjType {
+    pub fn object_type(&self, obj: ObjId) -> Result<ObjType, DocError> {
         let obj = am::ObjId::from(obj);
         let doc = crate::lock::read(&self.0);
-        // Panics if `obj` isn't an object in this document. This can't return an error without
-        // changing objectType(obj:) in Swift to throw; see automerge/automerge-swift#237.
-        doc.object_type(obj).unwrap().into()
+        Ok(doc.object_type(obj)?.into())
     }
 
     pub fn cursor(
@@ -866,12 +879,13 @@ impl Doc {
 
     pub fn commit_with(&self, message: Option<String>, time: i64) {
         let mut doc = crate::lock::write(&self.0);
-        let mut options = automerge::transaction::CommitOptions::default();
-        options.set_time(time);
-        if let Some(message) = message {
-            options.set_message(message);
-        }
-        doc.commit_with(options);
+        doc.commit_with(commit_options(message, time));
+    }
+
+    pub fn empty_change(&self, message: Option<String>, time: i64) -> ChangeHash {
+        crate::lock::write(&self.0)
+            .empty_change(commit_options(message, time))
+            .into()
     }
 
     pub fn rollback(&self) -> u64 {
@@ -889,8 +903,12 @@ impl Doc {
         bytes: Vec<u8>,
         text_encoding: TextEncoding,
         author: Option<Vec<u8>>,
+        allow_missing_changes: bool,
     ) -> Result<Self, LoadError> {
         let mut options = am::LoadOptions::new().text_encoding(text_encoding.into());
+        if allow_missing_changes {
+            options = options.on_partial_load(am::OnPartialLoad::Ignore);
+        }
         if let Some(author) = author {
             options = options.author(am::Author::from(author));
         }
@@ -917,6 +935,12 @@ impl Doc {
         let sync = doc.sync().expect(NEVER_ATTESTED);
         sync.generate_sync_message(&mut state)
             .map(|msg| msg.encode())
+    }
+
+    pub fn has_our_changes(&self, sync_state: Arc<SyncState>) -> bool {
+        let mut doc = crate::lock::write(&self.0);
+        let state = crate::lock::read(&sync_state.0);
+        doc.has_our_changes(&state)
     }
 
     pub fn receive_sync_message(
@@ -989,6 +1013,30 @@ impl Doc {
         let mut doc = crate::lock::write(&self.0);
         let patches = doc.diff(&lhs, &rhs);
         patches.into_iter().map(Patch::from).collect()
+    }
+
+    pub fn object_difference(
+        &self,
+        obj: ObjId,
+        before: Vec<ChangeHash>,
+        after: Vec<ChangeHash>,
+        recursive: bool,
+    ) -> Result<Vec<Patch>, DocError> {
+        let obj = am::ObjId::from(obj);
+        let before: Vec<_> = before.into_iter().map(am::ChangeHash::from).collect();
+        let after: Vec<_> = after.into_iter().map(am::ChangeHash::from).collect();
+        let mut doc = crate::lock::write(&self.0);
+        let patches = doc.diff_obj(&obj, &before, &after, recursive)?;
+        Ok(patches.into_iter().map(Patch::from).collect())
+    }
+
+    pub fn stats(&self) -> Stats {
+        let stats = crate::lock::read(&self.0).stats();
+        Stats {
+            changes: stats.num_changes,
+            operations: stats.num_ops,
+            actors: stats.num_actors,
+        }
     }
 
     pub fn change_by_hash(&self, hash: ChangeHash) -> Option<Change> {

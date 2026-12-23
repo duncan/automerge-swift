@@ -255,7 +255,7 @@ void uniffi_uniffi_automerge_fn_free_doc(uint64_t handle, RustCallStatus *_Nonnu
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_CONSTRUCTOR_DOC_LOAD_WITH_TEXT_ENCODING
 #define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_CONSTRUCTOR_DOC_LOAD_WITH_TEXT_ENCODING
-uint64_t uniffi_uniffi_automerge_fn_constructor_doc_load_with_text_encoding(RustBuffer bytes, RustBuffer text_encoding, RustBuffer author, RustCallStatus *_Nonnull out_status
+uint64_t uniffi_uniffi_automerge_fn_constructor_doc_load_with_text_encoding(RustBuffer bytes, RustBuffer text_encoding, RustBuffer author, int8_t allow_missing_changes, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_CONSTRUCTOR_DOC_NEW
@@ -404,6 +404,11 @@ RustBuffer uniffi_uniffi_automerge_fn_method_doc_element_position(uint64_t ptr, 
 RustBuffer uniffi_uniffi_automerge_fn_method_doc_element_position_at(uint64_t ptr, RustBuffer obj, RustBuffer id, RustBuffer heads, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_EMPTY_CHANGE
+#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_EMPTY_CHANGE
+RustBuffer uniffi_uniffi_automerge_fn_method_doc_empty_change(uint64_t ptr, RustBuffer msg, int64_t time, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_ENCODE_CHANGES_SINCE
 #define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_ENCODE_CHANGES_SINCE
 RustBuffer uniffi_uniffi_automerge_fn_method_doc_encode_changes_since(uint64_t ptr, RustBuffer heads, RustCallStatus *_Nonnull out_status
@@ -477,6 +482,11 @@ RustBuffer uniffi_uniffi_automerge_fn_method_doc_get_in_list(uint64_t ptr, RustB
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_GET_IN_MAP
 #define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_GET_IN_MAP
 RustBuffer uniffi_uniffi_automerge_fn_method_doc_get_in_map(uint64_t ptr, RustBuffer obj, RustBuffer key, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_HAS_OUR_CHANGES
+#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_HAS_OUR_CHANGES
+int8_t uniffi_uniffi_automerge_fn_method_doc_has_our_changes(uint64_t ptr, uint64_t state, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_HEADS
@@ -579,6 +589,11 @@ RustBuffer uniffi_uniffi_automerge_fn_method_doc_merge_with_patches(uint64_t ptr
 RustBuffer uniffi_uniffi_automerge_fn_method_doc_missing_deps(uint64_t ptr, RustBuffer heads, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_OBJECT_DIFFERENCE
+#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_OBJECT_DIFFERENCE
+RustBuffer uniffi_uniffi_automerge_fn_method_doc_object_difference(uint64_t ptr, RustBuffer obj, RustBuffer before, RustBuffer after, int8_t recursive, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_OBJECT_TYPE
 #define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_OBJECT_TYPE
 RustBuffer uniffi_uniffi_automerge_fn_method_doc_object_type(uint64_t ptr, RustBuffer obj, RustCallStatus *_Nonnull out_status
@@ -669,6 +684,11 @@ RustBuffer uniffi_uniffi_automerge_fn_method_doc_split_block(uint64_t ptr, RustB
 RustBuffer uniffi_uniffi_automerge_fn_method_doc_split_block_with_value(uint64_t ptr, RustBuffer obj, uint64_t index, RustBuffer block, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_STATS
+#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_STATS
+RustBuffer uniffi_uniffi_automerge_fn_method_doc_stats(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_TEXT
 #define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_TEXT
 RustBuffer uniffi_uniffi_automerge_fn_method_doc_text(uint64_t ptr, RustBuffer obj, RustCallStatus *_Nonnull out_status
@@ -740,9 +760,24 @@ uint64_t uniffi_uniffi_automerge_fn_constructor_syncstate_new(RustCallStatus *_N
 RustBuffer uniffi_uniffi_automerge_fn_method_syncstate_encode(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_SYNCSTATE_PEER_READ_ONLY
+#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_SYNCSTATE_PEER_READ_ONLY
+int8_t uniffi_uniffi_automerge_fn_method_syncstate_peer_read_only(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_SYNCSTATE_READ_ONLY
+#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_SYNCSTATE_READ_ONLY
+int8_t uniffi_uniffi_automerge_fn_method_syncstate_read_only(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_SYNCSTATE_RESET
 #define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_SYNCSTATE_RESET
 void uniffi_uniffi_automerge_fn_method_syncstate_reset(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_SYNCSTATE_SET_READ_ONLY
+#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_SYNCSTATE_SET_READ_ONLY
+void uniffi_uniffi_automerge_fn_method_syncstate_set_read_only(uint64_t ptr, int8_t read_only, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_SYNCSTATE_THEIR_HEADS
@@ -1205,6 +1240,12 @@ uint16_t uniffi_uniffi_automerge_checksum_method_doc_element_position_at(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_EMPTY_CHANGE
+#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_EMPTY_CHANGE
+uint16_t uniffi_uniffi_automerge_checksum_method_doc_empty_change(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_ENCODE_CHANGES_SINCE
 #define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_ENCODE_CHANGES_SINCE
 uint16_t uniffi_uniffi_automerge_checksum_method_doc_encode_changes_since(void
@@ -1292,6 +1333,12 @@ uint16_t uniffi_uniffi_automerge_checksum_method_doc_get_in_list(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_GET_IN_MAP
 #define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_GET_IN_MAP
 uint16_t uniffi_uniffi_automerge_checksum_method_doc_get_in_map(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_HAS_OUR_CHANGES
+#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_HAS_OUR_CHANGES
+uint16_t uniffi_uniffi_automerge_checksum_method_doc_has_our_changes(void
     
 );
 #endif
@@ -1415,6 +1462,12 @@ uint16_t uniffi_uniffi_automerge_checksum_method_doc_missing_deps(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_OBJECT_DIFFERENCE
+#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_OBJECT_DIFFERENCE
+uint16_t uniffi_uniffi_automerge_checksum_method_doc_object_difference(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_OBJECT_TYPE
 #define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_OBJECT_TYPE
 uint16_t uniffi_uniffi_automerge_checksum_method_doc_object_type(void
@@ -1523,6 +1576,12 @@ uint16_t uniffi_uniffi_automerge_checksum_method_doc_split_block_with_value(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_STATS
+#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_STATS
+uint16_t uniffi_uniffi_automerge_checksum_method_doc_stats(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_TEXT
 #define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_TEXT
 uint16_t uniffi_uniffi_automerge_checksum_method_doc_text(void
@@ -1583,9 +1642,27 @@ uint16_t uniffi_uniffi_automerge_checksum_method_syncstate_encode(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_SYNCSTATE_PEER_READ_ONLY
+#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_SYNCSTATE_PEER_READ_ONLY
+uint16_t uniffi_uniffi_automerge_checksum_method_syncstate_peer_read_only(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_SYNCSTATE_READ_ONLY
+#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_SYNCSTATE_READ_ONLY
+uint16_t uniffi_uniffi_automerge_checksum_method_syncstate_read_only(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_SYNCSTATE_RESET
 #define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_SYNCSTATE_RESET
 uint16_t uniffi_uniffi_automerge_checksum_method_syncstate_reset(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_SYNCSTATE_SET_READ_ONLY
+#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_SYNCSTATE_SET_READ_ONLY
+uint16_t uniffi_uniffi_automerge_checksum_method_syncstate_set_read_only(void
     
 );
 #endif

@@ -219,17 +219,52 @@ public final class Document: @unchecked Sendable {
     ///   - author: The author to attribute this document's changes to. It isn't stored in the data, so provide
     ///   it each time you load the document. See ``setAuthor(_:)``.
     ///   - logLevel: The level at which to generate logs into unified logging from actions within this document.
-    public init(
+    public convenience init(
         _ bytes: Data,
         textEncoding: TextEncoding,
         author: AuthorId? = nil,
+        logLevel: LogVerbosity = .errorOnly
+    ) throws {
+        try self.init(
+            bytes,
+            textEncoding: textEncoding,
+            author: author,
+            allowMissingChanges: false,
+            logLevel: logLevel
+        )
+    }
+
+    /// Creates a new document from data that can be incomplete.
+    ///
+    /// Saved data can be a whole document followed by newer changes, such as the results of ``encodeNewChanges()`` that
+    /// you appended to a file. If the end of that file is damaged, the other initializers throw an error. This one
+    /// keeps the first part, which is the whole document, and leaves out all the changes after it.
+    ///
+    /// It also loads changes whose dependencies are missing. The document holds those without applying them until the
+    /// missing changes arrive. Use ``missingDependencies(heads:)`` to find out which ones to ask for.
+    ///
+    /// This still throws an error if the first part is damaged. In that case, use
+    /// ``init(rescuing:textEncoding:logLevel:)``.
+    /// - Parameters:
+    ///   - bytes: A data buffer of encoded automerge changes.
+    ///   - textEncoding: The encoding type for text within the document.
+    ///   - author: The author to attribute this document's changes to. It isn't stored in the data, so provide
+    ///   it each time you load the document. See ``setAuthor(_:)``.
+    ///   - allowMissingChanges: Whether to load what it can from incomplete data, or throw an error.
+    ///   - logLevel: The level at which to generate logs into unified logging from actions within this document.
+    public init(
+        _ bytes: Data,
+        textEncoding: TextEncoding = .unicodeScalar,
+        author: AuthorId? = nil,
+        allowMissingChanges: Bool,
         logLevel: LogVerbosity = .errorOnly
     ) throws {
         doc = try WrappedDoc {
             try Doc.loadWithTextEncoding(
                 bytes: Array(bytes),
                 textEncoding: textEncoding.ffi_textEncoding,
-                author: author.map { [UInt8]($0.data) }
+                author: author.map { [UInt8]($0.data) },
+                allowMissingChanges: allowMissingChanges
             )
         }
         self.reportingLogLevel = logLevel
@@ -818,12 +853,21 @@ public final class Document: @unchecked Sendable {
 
     /// Returns the object type for the object Id that you provide.
     ///
+    /// This throws an error if the object isn't in the document.
+    ///
     /// - Parameter obj: The identifier of an array, dictionary, or text object.
-    public func objectType(obj: ObjId) -> ObjType {
-        lock {
-            self.doc.wrapErrors {
-                ObjType.fromFfi(ty: $0.objectType(obj: obj.bytes))
+    public func objectType(obj: ObjId) throws -> ObjType {
+        try lock {
+            try self.doc.wrapErrors {
+                try ObjType.fromFfi(ty: $0.objectType(obj: obj.bytes))
             }
+        }
+    }
+
+    /// Returns the size of the document's history.
+    public func statistics() -> DocumentStatistics {
+        lock {
+            DocumentStatistics(self.doc.wrapErrors { $0.stats() })
         }
     }
 
@@ -1652,6 +1696,67 @@ public final class Document: @unchecked Sendable {
         }
     }
 
+    /// Makes a change that has no edits.
+    ///
+    /// The change depends on everything in the document, so its hash alone stands for all of it. Use this after merging
+    /// to leave the document with one head, or to record a message. It commits any open edits first.
+    ///
+    /// - Parameters:
+    ///   - message: An optional message to attach to the change.
+    ///   - timestamp: A timestamp to attach to the change, defaulting to Date().
+    /// - Returns: The hash of the new change, which is now the document's only head.
+    @discardableResult
+    public func emptyChange(message: String? = nil, timestamp: Date = Date()) -> ChangeHash {
+        lock {
+            sendObjectWillChange()
+            defer { sendObjectDidChange() }
+            return ChangeHash(bytes: self.doc.wrapErrors {
+                $0.emptyChange(msg: message, time: Int64(timestamp.timeIntervalSince1970))
+            })
+        }
+    }
+
+    /// Edits an earlier version of the document, and merges the result.
+    ///
+    /// Use this when you worked out the edits from an earlier version, such as the text an editor was showing before
+    /// other changes arrived. The positions you use are the ones from that version, and the edits merge with everything
+    /// that happened since, as if another peer had made them:
+    ///
+    /// ```swift
+    /// let shown = doc.heads()
+    /// try doc.merge(other: peer)
+    /// let edited = try doc.change(at: shown) { earlier in
+    ///     try earlier.spliceText(obj: text, start: 5, delete: 0, value: "!")
+    /// }
+    /// let updates = doc.difference(from: edited, to: doc.heads()) // brings the editor up to date
+    /// ```
+    ///
+    /// If `edits` throws an error, this document stays as it was. Edit only the document passed to `edits`: it's a fork
+    /// of this one, so making it takes longer as the history grows, and its changes have a new ``actor``.
+    ///
+    /// - Parameters:
+    ///   - heads: The version to edit. This throws an error if the document doesn't have it.
+    ///   - message: An optional message to attach to the change.
+    ///   - timestamp: A timestamp to attach to the change, defaulting to Date().
+    ///   - edits: A closure that edits the earlier version.
+    /// - Returns: The heads of the earlier version with the edits, or `heads` if there were no edits.
+    @discardableResult
+    public func change(
+        at heads: Set<ChangeHash>,
+        message: String? = nil,
+        timestamp: Date = Date(),
+        _ edits: (Document) throws -> Void
+    ) throws -> Set<ChangeHash> {
+        let earlier = try forkAt(heads: heads)
+        try edits(earlier)
+        earlier.commitWith(message: message, timestamp: timestamp)
+        let edited = earlier.heads()
+        if edited != heads {
+            try merge(other: earlier)
+        }
+        return edited
+    }
+
     /// Undoes the edits made since the last commit.
     ///
     /// When one of several edits throws an error, the edits before it stay in the document. Commit before you start
@@ -1700,6 +1805,18 @@ public final class Document: @unchecked Sendable {
             return self.doc.wrapErrors {
                 Data($0.save())
             }
+        }
+    }
+
+    /// Returns whether a peer has all of this document's changes.
+    ///
+    /// Use this to show that everything has been sent. It relies on what the peer has confirmed, so it stays `false`
+    /// after you send the last changes until a reply arrives. It commits any open edits first.
+    ///
+    /// - Parameter state: The instance of ``SyncState`` that represents the peer.
+    public func peerHasAllChanges(state: SyncState) -> Bool {
+        lock {
+            self.doc.wrapErrors { $0.hasOurChanges(state: state.ffi_state) }
         }
     }
 
@@ -1976,6 +2093,43 @@ public final class Document: @unchecked Sendable {
     /// in the history.
     public func difference(to rhs: Set<ChangeHash>) -> [Patch] {
         difference(from: heads(), to: rhs)
+    }
+
+    /// Generates patches for one object between two points in the document history.
+    ///
+    /// Each patch's path still starts from the root of the document. This throws an error if the document never had the
+    /// object.
+    ///
+    /// - Parameters:
+    ///   - obj: The identifier of an array, dictionary, or text object.
+    ///   - before: The set of heads at beginning point in the documents history.
+    ///   - after: The set of heads at ending point in the documents history.
+    ///   - recursive: Whether to include changes to the objects inside this one.
+    /// - Returns: The difference needed to turn the object at `before` into the object at `after`.
+    public func difference(
+        obj: ObjId,
+        from before: Set<ChangeHash>,
+        to after: Set<ChangeHash>,
+        recursive: Bool = true
+    ) throws -> [Patch] {
+        try lock {
+            try self.doc.wrapErrors {
+                try $0.objectDifference(
+                    obj: obj.bytes,
+                    before: before.map(\.bytes),
+                    after: after.map(\.bytes),
+                    recursive: recursive
+                )
+            }.map { Patch($0) }
+        }
+    }
+
+    /// Returns whether the document's history includes all of the changes you provide.
+    ///
+    /// - Parameter heads: The hashes of changes, such as the ``heads()`` of a peer's copy.
+    /// - Returns: `true` if the document has applied every one of them.
+    public func hasHeads(_ heads: Set<ChangeHash>) -> Bool {
+        heads.allSatisfy { changeMetadata(hash: $0) != nil }
     }
 
     /// Get the path to an object within the document.

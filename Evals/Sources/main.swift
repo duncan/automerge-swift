@@ -11,6 +11,8 @@ struct Adapter {
     private var docs: [String: Document] = [:]
     // The API cannot rebuild an element ID from its description, so keep each one for later requests.
     private var elements: [String: ElementId] = [:]
+    // What each document knows about each peer that it has connected to.
+    private var sessions: [[String]: SyncState] = [:]
 
     init(version: String) { self.version = version }
 
@@ -55,13 +57,14 @@ struct Adapter {
                     "binary@1", "changes@1", "queue@1", "history@1", "conflicts@1",
                     "conflict-values@1",
                     "marks@1", "spans@1", "cursors@1", "cursor-before@1", "list-cursors@1",
-                    "cursor-exchange@1", "elements@1",
+                    "cursor-exchange@1", "elements@1", "sync@1",
                 ],
             ] as JSON
         }
         if op == "reset" {
             docs.removeAll()
             elements.removeAll()
+            sessions.removeAll()
             return NSNull()
         }
         let name = try required(r["doc"] as? String)
@@ -82,6 +85,7 @@ struct Adapter {
             return NSNull()
         }
         let doc = try required(docs[name], "Unknown document \(name)")
+        let session = [name, r["peer"] as? String ?? ""]
         switch op {
         case "edit":
             for mutation in try required(r["do"] as? [[Any]]) { try doc.edit(mutation) }
@@ -107,6 +111,15 @@ struct Adapter {
                 batch.append(try Data(hex: bytes))
             }
             if !batch.isEmpty { try doc.applyEncodedChanges(encoded: batch) }
+        case "connect":
+            sessions[session] = try (r["state"] as? String).map { try SyncState(bytes: Data(hex: $0)) } ?? SyncState()
+        case "saveSync": return try required(sessions[session], "Not connected").encode().hex
+        case "send":
+            let state = try required(sessions[session], "Not connected")
+            return doc.generateSyncMessage(state: state)?.hex ?? NSNull()
+        case "receive":
+            let state = try required(sessions[session], "Not connected")
+            try doc.receiveSyncMessage(state: state, message: Data(hex: required(r["data"] as? String)))
         default: throw Invalid("Unknown operation \(op)")
         }
         return NSNull()

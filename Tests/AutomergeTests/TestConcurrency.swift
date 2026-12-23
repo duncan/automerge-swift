@@ -36,6 +36,45 @@ class ConcurrencyTests: XCTestCase {
         }
     }
 
+    func testMergingADocumentWithItselfChangesNothing() throws {
+        let doc = Document()
+        try doc.put(obj: ObjId.ROOT, key: "title", value: .String("Hello"))
+        let heads = doc.heads()
+
+        try performConcurrently(iterations: 1, timeout: 5) { _ in
+            do {
+                try doc.merge(other: doc)
+                XCTAssertEqual(try doc.mergeWithPatches(other: doc), [])
+            } catch {
+                XCTFail("\(error)")
+            }
+        }
+
+        XCTAssertEqual(doc.heads(), heads)
+    }
+
+    func testMergingInOppositeDirectionsFinishes() throws {
+        let one = Document()
+        let two = one.fork()
+
+        try performConcurrently(iterations: 2, timeout: 10) { thread in
+            let (doc, other) = thread == 0 ? (one, two) : (two, one)
+            do {
+                for i in 0 ..< iterationsPerThread {
+                    try doc.put(obj: ObjId.ROOT, key: "\(thread)", value: .Int(Int64(i)))
+                    try doc.merge(other: other)
+                    _ = try doc.mergeWithPatches(other: other)
+                }
+            } catch {
+                XCTFail("\(error)")
+            }
+        }
+
+        try one.merge(other: two)
+        try two.merge(other: one)
+        XCTAssertEqual(one.heads(), two.heads())
+    }
+
     func testConcurrentMutationsAreNotLost() throws {
         let doc = Document()
         try doc.put(obj: ObjId.ROOT, key: "count", value: .Counter(0))

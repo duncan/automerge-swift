@@ -18,12 +18,12 @@ public enum Span: Equatable, Hashable, Sendable {
     /// A block marker, and its contents.
     case block([String: AutomergeValue])
 
-    func toFfi() -> FfiSpan {
+    func toFfi() throws -> FfiSpan {
         switch self {
         case let .text(text, marks):
-            return .text(text: text, marks: marks.mapValues { $0.toFfi() })
+            return try .text(text: text, marks: marks.mapValues { try $0.toFfi() })
         case let .block(value):
-            return .block(value: value.mapValues { $0.toFfi() })
+            return try .block(value: value.mapValues { try $0.toFfi() })
         }
     }
 

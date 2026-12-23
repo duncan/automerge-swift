@@ -1,3 +1,4 @@
+import enum AutomergeUniffi.DocError
 import enum AutomergeUniffi.ScalarValue
 import Foundation
 
@@ -18,6 +19,8 @@ public enum ScalarValue: Equatable, Hashable, Sendable {
     /// An integer counter.
     case Counter(Int64)
     /// A 64-bit signed integer that represents the number of milliseconds since the UNIX epoch.
+    ///
+    /// Writing a date that isn't finite, or that doesn't fit in 64-bit milliseconds, throws an error.
     case Timestamp(Date)
     /// A Boolean value.
     case Boolean(Bool)
@@ -28,7 +31,7 @@ public enum ScalarValue: Equatable, Hashable, Sendable {
     /// A null.
     case Null
 
-    func toFfi() -> FFIScalar {
+    func toFfi() throws -> FFIScalar {
         switch self {
         case let .Bytes(b):
             return .bytes(value: Array(b))
@@ -43,7 +46,13 @@ public enum ScalarValue: Equatable, Hashable, Sendable {
         case let .Counter(i):
             return .counter(value: i)
         case let .Timestamp(date):
-            return .timestamp(value: Int64(date.timeIntervalSince1970 * 1000))
+            let milliseconds = (date.timeIntervalSince1970 * 1000).rounded(.towardZero)
+            guard let value = Int64(exactly: milliseconds) else {
+                throw AutomergeUniffi.DocError.Internal(
+                    message: "The date is outside the range Automerge can store in 64-bit milliseconds"
+                )
+            }
+            return .timestamp(value: value)
         case let .Boolean(v):
             return .boolean(value: v)
         case let .Unknown(t, d):

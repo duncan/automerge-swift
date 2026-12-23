@@ -1186,7 +1186,7 @@ public final class Document: @unchecked Sendable {
             defer { sendObjectDidChange() }
             try self.doc.wrapErrors {
                 try $0.splice(
-                    obj: obj.bytes, start: start, delete: delete, values: values.map { $0.toFfi() }
+                    obj: obj.bytes, start: start, delete: delete, values: values.map { try $0.toFfi() }
                 )
             }
         }
@@ -1529,7 +1529,7 @@ public final class Document: @unchecked Sendable {
                 try ObjId(bytes: $0.splitBlockWithValue(
                     obj: obj.bytes,
                     index: index,
-                    block: block.mapValues { $0.toFfi() }
+                    block: block.mapValues { try $0.toFfi() }
                 ))
             }
         }
@@ -1576,7 +1576,7 @@ public final class Document: @unchecked Sendable {
                 try ObjId(bytes: $0.updateBlock(
                     obj: obj.bytes,
                     index: index,
-                    block: block.mapValues { $0.toFfi() }
+                    block: block.mapValues { try $0.toFfi() }
                 ))
             }
         }
@@ -1646,7 +1646,7 @@ public final class Document: @unchecked Sendable {
             try self.doc.wrapErrors {
                 try $0.updateSpans(
                     obj: obj.bytes,
-                    spans: spans.map { $0.toFfi() },
+                    spans: spans.map { try $0.toFfi() },
                     defaultExpand: defaultExpand.toFfi(),
                     perMarkExpands: expandByMark.mapValues { $0.toFfi() }
                 )

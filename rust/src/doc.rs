@@ -1,3 +1,4 @@
+use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock, RwLockWriteGuard};
 
@@ -39,6 +40,8 @@ pub enum ReceiveSyncError {
     #[error("Invalid message")]
     InvalidMessage,
 }
+
+type DocGuard<'a> = RwLockWriteGuard<'a, am::AutoCommit>;
 
 pub struct Stats {
     pub changes: u64,
@@ -862,19 +865,44 @@ impl Doc {
     }
 
     pub fn merge(&self, other: Arc<Self>) -> Result<(), DocError> {
-        let mut doc = crate::lock::write(&self.0);
-        let mut other = crate::lock::write(&other.0);
-        doc.merge(&mut other)?;
+        if let Some((mut doc, mut other)) = self.lock_to_merge(&other) {
+            doc.merge(&mut other)?;
+        }
         Ok(())
     }
 
     pub fn merge_with_patches(&self, other: Arc<Self>) -> Result<Vec<Patch>, DocError> {
-        let doc = crate::lock::write(&self.0);
-        let mut other = crate::lock::write(&other.0);
+        let Some((doc, mut other)) = self.lock_to_merge(&other) else {
+            return Ok(Vec::new());
+        };
         Self::do_with_patches(doc, move |doc| {
             doc.merge(&mut other)?;
             Ok(())
         })
+    }
+
+    /// Locks this document and the one to merge into it, this one first in the result.
+    ///
+    /// Always takes the two locks in the order of the documents' addresses. If two threads merged a pair of
+    /// documents in opposite directions and each locked its own document first, both would wait forever.
+    ///
+    /// Returns `None` if they're the same document, which can't be locked twice and has nothing to merge. Like any
+    /// merge, that still commits the open edits.
+    fn lock_to_merge<'a>(&'a self, other: &'a Self) -> Option<(DocGuard<'a>, DocGuard<'a>)> {
+        match std::ptr::from_ref(self).cmp(&std::ptr::from_ref(other)) {
+            Ordering::Equal => {
+                crate::lock::write(&self.0).commit();
+                None
+            }
+            Ordering::Less => {
+                let doc = crate::lock::write(&self.0);
+                Some((doc, crate::lock::write(&other.0)))
+            }
+            Ordering::Greater => {
+                let other = crate::lock::write(&other.0);
+                Some((crate::lock::write(&self.0), other))
+            }
+        }
     }
 
     pub fn commit_with(&self, message: Option<String>, time: i64) {

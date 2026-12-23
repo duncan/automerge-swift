@@ -28,14 +28,14 @@ public enum AutomergeValue: Hashable, Equatable, Sendable {
         }
     }
 
-    func toFfi() -> FfiHydratedValue {
+    func toFfi() throws -> FfiHydratedValue {
         switch self {
         case let .scalar(value):
-            return .scalar(value: value.toFfi())
+            return try .scalar(value: value.toFfi())
         case let .dict(value):
-            return .map(value: value.mapValues { $0.toFfi() })
+            return try .map(value: value.mapValues { try $0.toFfi() })
         case let .array(value):
-            return .list(value: value.map { $0.toFfi() })
+            return try .list(value: value.map { try $0.toFfi() })
         case let .text(value):
             return .text(value: value)
         }

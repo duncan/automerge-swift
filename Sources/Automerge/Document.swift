@@ -1648,6 +1648,38 @@ public final class Document: @unchecked Sendable {
         }
     }
 
+    /// Undoes the edits made since the last commit.
+    ///
+    /// When one of several edits throws an error, the edits before it stay in the document. Commit before you start
+    /// and roll back if an edit fails, to keep either all of them or none:
+    ///
+    /// ```swift
+    /// doc.commitWith()
+    /// do {
+    ///     try doc.put(obj: ObjId.ROOT, key: "title", value: .String("Hello"))
+    ///     try doc.spliceText(obj: body, start: 0, delete: 5)
+    ///     doc.commitWith(message: "Retitled")
+    /// } catch {
+    ///     doc.rollback()
+    ///     throw error
+    /// }
+    /// ```
+    ///
+    /// Committed edits can't be rolled back. Besides ``commitWith(message:timestamp:)``, anything that needs finished
+    /// changes commits first, such as reading ``heads()``, saving, forking, merging or syncing.
+    ///
+    /// An ``ObjId`` returned by an edit that you roll back no longer refers to anything, so don't use it again.
+    ///
+    /// - Returns: The number of operations undone, or `0` if there was nothing to undo.
+    @discardableResult
+    public func rollback() -> UInt64 {
+        lock {
+            sendObjectWillChange()
+            defer { sendObjectDidChange() }
+            return self.doc.wrapErrors { $0.rollback() }
+        }
+    }
+
     /// Encode the Automerge document in a compressed binary format.
     ///
     /// - Returns: The data that represents all the changes within this document.

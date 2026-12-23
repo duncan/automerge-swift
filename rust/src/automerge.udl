@@ -2,6 +2,8 @@ namespace automerge {
     ObjId root();
     [Throws=DecodeChangeError]
     Change decode_change(sequence<u8> bytes);
+    string cursor_to_string(Cursor cursor);
+    Cursor? cursor_from_string(string string);
 };
 
 [Custom]
@@ -343,6 +345,7 @@ interface Doc {
     sequence<Patch> difference(sequence<ChangeHash> before, sequence<ChangeHash> after);
 
     void commit_with(string? msg, i64 time);
+    u64 rollback();
 
     sequence<u8> save();
 

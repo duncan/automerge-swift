@@ -5,7 +5,7 @@ use actor_id::ActorId;
 mod candidate;
 use candidate::Candidate;
 mod cursor;
-use cursor::{Cursor, MoveCursor, Position};
+use cursor::{cursor_from_string, cursor_to_string, Cursor, MoveCursor, Position};
 mod change;
 use change::{decode_change, Change, ChangeMetadata, DecodeChangeError};
 mod change_hash;

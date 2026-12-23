@@ -149,6 +149,7 @@
 
 - ``save()``
 - ``commitWith(message:timestamp:)``
+- ``rollback()``
 - ``encodeNewChanges()``
 - ``encodeChangesSince(heads:)``
 - ``applyEncodedChanges(encoded:)``

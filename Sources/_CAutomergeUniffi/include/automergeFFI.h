@@ -619,6 +619,11 @@ void uniffi_uniffi_automerge_fn_method_doc_receive_sync_message(uint64_t ptr, ui
 RustBuffer uniffi_uniffi_automerge_fn_method_doc_receive_sync_message_with_patches(uint64_t ptr, uint64_t state, RustBuffer msg, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_ROLLBACK
+#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_ROLLBACK
+uint64_t uniffi_uniffi_automerge_fn_method_doc_rollback(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_SAVE
 #define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_SAVE
 RustBuffer uniffi_uniffi_automerge_fn_method_doc_save(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -743,6 +748,16 @@ void uniffi_uniffi_automerge_fn_method_syncstate_reset(uint64_t ptr, RustCallSta
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_SYNCSTATE_THEIR_HEADS
 #define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_SYNCSTATE_THEIR_HEADS
 RustBuffer uniffi_uniffi_automerge_fn_method_syncstate_their_heads(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_FUNC_CURSOR_FROM_STRING
+#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_FUNC_CURSOR_FROM_STRING
+RustBuffer uniffi_uniffi_automerge_fn_func_cursor_from_string(RustBuffer string, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_FUNC_CURSOR_TO_STRING
+#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_FUNC_CURSOR_TO_STRING
+RustBuffer uniffi_uniffi_automerge_fn_func_cursor_to_string(RustBuffer cursor, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_FUNC_DECODE_CHANGE
@@ -1014,6 +1029,18 @@ void ffi_uniffi_automerge_rust_future_free_void(uint64_t handle
 #ifndef UNIFFI_FFIDEF_FFI_UNIFFI_AUTOMERGE_RUST_FUTURE_COMPLETE_VOID
 #define UNIFFI_FFIDEF_FFI_UNIFFI_AUTOMERGE_RUST_FUTURE_COMPLETE_VOID
 void ffi_uniffi_automerge_rust_future_complete_void(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_FUNC_CURSOR_FROM_STRING
+#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_FUNC_CURSOR_FROM_STRING
+uint16_t uniffi_uniffi_automerge_checksum_func_cursor_from_string(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_FUNC_CURSOR_TO_STRING
+#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_FUNC_CURSOR_TO_STRING
+uint16_t uniffi_uniffi_automerge_checksum_func_cursor_to_string(void
+    
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_FUNC_DECODE_CHANGE
@@ -1433,6 +1460,12 @@ uint16_t uniffi_uniffi_automerge_checksum_method_doc_receive_sync_message(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_RECEIVE_SYNC_MESSAGE_WITH_PATCHES
 #define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_RECEIVE_SYNC_MESSAGE_WITH_PATCHES
 uint16_t uniffi_uniffi_automerge_checksum_method_doc_receive_sync_message_with_patches(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_ROLLBACK
+#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_ROLLBACK
+uint16_t uniffi_uniffi_automerge_checksum_method_doc_rollback(void
     
 );
 #endif

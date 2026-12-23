@@ -9,8 +9,7 @@ func heads(_ field: Any?) throws -> Set<ChangeHash> {
 struct Adapter {
     let version: String
     private var docs: [String: Document] = [:]
-    // The API cannot rebuild a cursor or element ID from its description, so keep each one for later requests.
-    private var cursors: [String: Cursor] = [:]
+    // The API cannot rebuild an element ID from its description, so keep each one for later requests.
     private var elements: [String: ElementId] = [:]
 
     init(version: String) { self.version = version }
@@ -26,7 +25,6 @@ struct Adapter {
             let move: MoveCursor = r["move"] as? String == "before" ? .before : .after
             let cursor = try at.map { try doc.cursor(obj: obj, position: index, heads: $0, move: move) }
                 ?? doc.cursor(obj: obj, position: index, move: move)
-            cursors[cursor.description] = cursor
             return cursor.description
         case "elements":
             let all = 0..<UInt64(Int64.max)
@@ -41,7 +39,7 @@ struct Adapter {
                     ?? doc.position(obj: obj, elementId: id)
                 return found ?? NSNull()
             }
-            let cursor = try required(cursors[r["cursor"] as? String ?? ""], "Unknown cursor")
+            let cursor = try required(Cursor(r["cursor"] as? String ?? ""), "Invalid cursor")
             return try at.map { try doc.position(obj: obj, cursor: cursor, heads: $0) }
                 ?? doc.position(obj: obj, cursor: cursor)
         }
@@ -57,13 +55,12 @@ struct Adapter {
                     "binary@1", "changes@1", "queue@1", "history@1", "conflicts@1",
                     "conflict-values@1",
                     "marks@1", "spans@1", "cursors@1", "cursor-before@1", "list-cursors@1",
-                    "elements@1",
+                    "cursor-exchange@1", "elements@1",
                 ],
             ] as JSON
         }
         if op == "reset" {
             docs.removeAll()
-            cursors.removeAll()
             elements.removeAll()
             return NSNull()
         }

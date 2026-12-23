@@ -737,6 +737,8 @@ public protocol DocProtocol: AnyObject, Sendable {
     
     func receiveSyncMessageWithPatches(state: SyncState, msg: [UInt8]) throws  -> [Patch]
     
+    func rollback()  -> UInt64
+    
     func save()  -> [UInt8]
     
     func setActor(actor: ActorId) throws 
@@ -1599,6 +1601,15 @@ open func receiveSyncMessageWithPatches(state: SyncState, msg: [UInt8])throws  -
             self.uniffiCloneHandle(),
         FfiConverterTypeSyncState_lower(state),
         FfiConverterSequenceUInt8.lower(msg),uniffiCallStatus
+    )
+})
+}
+    
+open func rollback() -> UInt64  {
+    return try!  FfiConverterUInt64.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_uniffi_automerge_fn_method_doc_rollback(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -4057,6 +4068,30 @@ fileprivate struct FfiConverterOptionDictionaryStringTypeHydratedValue: FfiConve
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCursor: FfiConverterRustBuffer {
+    typealias SwiftType = Cursor?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCursor.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCursor.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceUInt8: FfiConverterRustBuffer {
     typealias SwiftType = [UInt8]
 
@@ -4717,6 +4752,22 @@ public func FfiConverterTypeObjId_lower(_ value: ObjId) -> RustBuffer {
     return FfiConverterTypeObjId.lower(value)
 }
 
+public func cursorFromString(string: String) -> Cursor?  {
+    return try!  FfiConverterOptionTypeCursor.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_uniffi_automerge_fn_func_cursor_from_string(
+        FfiConverterString.lower(string),uniffiCallStatus
+    )
+})
+}
+public func cursorToString(cursor: Cursor) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_uniffi_automerge_fn_func_cursor_to_string(
+        FfiConverterTypeCursor_lower(cursor),uniffiCallStatus
+    )
+})
+}
 public func decodeChange(bytes: [UInt8])throws  -> Change  {
     return try  FfiConverterTypeChange_lift(try rustCallWithError(FfiConverterTypeDecodeChangeError_lift) {
         uniffiCallStatus in
@@ -4747,6 +4798,12 @@ private let initializationResult: InitializationResult = {
     let scaffolding_contract_version = ffi_uniffi_automerge_uniffi_contract_version()
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
+    }
+    if (uniffi_uniffi_automerge_checksum_func_cursor_from_string() != 42527) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_uniffi_automerge_checksum_func_cursor_to_string() != 65356) {
+        return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_uniffi_automerge_checksum_func_decode_change() != 22168) {
         return InitializationResult.apiChecksumMismatch
@@ -4956,6 +5013,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_uniffi_automerge_checksum_method_doc_receive_sync_message_with_patches() != 35406) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_uniffi_automerge_checksum_method_doc_rollback() != 53807) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_uniffi_automerge_checksum_method_doc_save() != 33451) {

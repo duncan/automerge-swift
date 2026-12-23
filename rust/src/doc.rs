@@ -874,6 +874,10 @@ impl Doc {
         doc.commit_with(options);
     }
 
+    pub fn rollback(&self) -> u64 {
+        crate::lock::write(&self.0).rollback() as u64
+    }
+
     pub fn save(&self) -> Vec<u8> {
         let mut doc = crate::lock::write(&self.0);
         let bytes = doc.save();

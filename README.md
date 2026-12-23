@@ -1,10 +1,39 @@
 # Automerge-swift
 
-This fork builds [Automerge](https://automerge.org) for Apple apps. It includes the Swift API, the UniFFI bindings and a native Rust wrapper. Cargo builds Automerge core from the version in `rust/Cargo.lock`.
+This is a fork of [automerge/automerge-swift](https://github.com/automerge/automerge-swift), the Swift library for [Automerge](https://automerge.org). It's based on the work of upstream's authors and contributors, and has the same MIT license. I check it with [automerge-evals](https://github.com/duncan/automerge-evals), which runs the same scenarios against the Rust, JavaScript and Swift versions of Automerge and has each read documents the others wrote.
 
-Development happens in a monorepo. The public fork mirrors this package with its full history through `git subtree split`. Direct merges into the mirror would prevent its next fast-forward. Upstream is welcome to use these changes.
+Upstream is mostly quiet: its last release was 0.7.2, in December 2025. I ([@duncan](https://github.com/duncan)) am building an app on Automerge and need to keep moving, so I'm developing it here. The fork is on Automerge core 0.13.0 and adds rich text, authors, conflict details, change inspection, cursor exchange and rollback to the Swift API.
 
-For other platforms, see [upstream](https://github.com/automerge/automerge-swift). This fork ships source. Applications link a native static library built for their destination.
+I'd be glad to see any or all of this work go upstream, and to help the Automerge maintainers bring it in. If you're interested, just let me know.
+
+The fork supports macOS, iOS, Mac Catalyst and visionOS. The tests pass on macOS and Mac Catalyst. On visionOS they build, but I haven't run them yet. For Linux or WebAssembly, use upstream.
+
+## Versions
+
+Use the tag **`0.13.0-thinki.1`** for a stable API. It's compatible with upstream 0.7.2 apart from the differences below.
+
+After that tag, `main` will have breaking changes. I'm redesigning the API to suit Swift better. Don't follow `main` unless you're ready to change your code with it.
+
+Tags are named for the version of Automerge core they use. The `0.12.0-thinki` releases came with a prebuilt XCFramework. From `0.13.0-thinki.1` on, tags are source only.
+
+## Moving from upstream 0.7.2
+
+Upstream's 295 tests for 0.7.2 pass against this version, with one source change to them: `objectType(obj:)` now throws, so call it with `try`.
+
+These also differ:
+
+- **You build the Rust library.** There's no XCFramework to download. See [Linking an Xcode app](#linking-an-xcode-app).
+- **It needs Swift 6 tools**, and the Xcode project for the Rust library needs Xcode 27 and targets macOS 27, iOS 27 and visionOS 27.
+- **Errors replace many crashes.** An index out of bounds, or a date that Automerge can't store, throws instead of crashing or wrapping around.
+- **A failed `Transferable` import throws.** It used to return an empty document.
+- **A NaN scalar equals itself,** so values that contain one compare as equal.
+- **Dates round to the nearest millisecond.** They used to be cut off, which could move a date by a millisecond each time it was read and written back.
+
+The file format is the same. [automerge-evals](https://github.com/duncan/automerge-evals) checks that this version and 0.7.2 read each other's documents.
+
+## Development
+
+This repository is a subtree of an internal monorepo. It's mirrored with its full history through `git subtree split`. Issues with suggestions are preferred to PRs, because I can't merge PRs here directly.
 
 ## Building on Apple platforms
 
@@ -22,16 +51,21 @@ For the Swift suite alone, run `scripts/ci/test.sh`. It builds the Mac library w
 
 ### Linking an Xcode app
 
-For iOS devices and an Apple silicon simulator, add the Rust targets first.
+Add the Rust targets for the platforms you build for. macOS needs none.
 
 ```sh
-rustup target add --toolchain 1.100.0 aarch64-apple-ios-sim aarch64-apple-ios
+# iOS
+rustup target add --toolchain 1.100.0 aarch64-apple-ios aarch64-apple-ios-sim
+# Mac Catalyst
+rustup target add --toolchain 1.100.0 aarch64-apple-ios-macabi
+# visionOS
+rustup target add --toolchain 1.100.0 aarch64-apple-visionos aarch64-apple-visionos-sim
 ```
 
-1. Add this checkout as a local Swift package dependency in the package that uses Automerge. Add `.product(name: "Automerge", package: "automerge-swift")` to the consuming target.
+1. Clone this repository at the tag you want, such as with `git clone --branch 0.13.0-thinki.1 https://github.com/duncan/automerge-swift`. Add the checkout as a local Swift package dependency in the package that uses Automerge. Add `.product(name: "Automerge", package: "automerge-swift")` to the consuming target.
 2. Drag `rust/uniffi_automerge.xcodeproj` into the app project. Keep the project in place.
 3. In the app target’s Build Phases, add **uniffi_automerge.a (static library)** to Target Dependencies and its **libuniffi_automerge.a** product to Link Binary With Libraries. Use the product reference so Xcode selects the library for the destination.
-4. Build for My Mac or an iPhone simulator. Debug builds use Cargo’s dev profile and Release builds use its release profile. The nested project targets macOS and iOS 27.0.
+4. Build for the destination you want. Debug builds use Cargo’s dev profile and Release builds use its release profile. The nested project targets macOS, iOS and visionOS 27.0.
 
 The generated project is checked in. After changing crate targets, install
 `cargo-xcode` 1.11.2 and run `scripts/generate-xcode.sh` to regenerate it with

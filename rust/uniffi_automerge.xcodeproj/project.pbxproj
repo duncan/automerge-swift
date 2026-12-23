@@ -168,7 +168,7 @@
 				INSTALL_OWNER = "";
 				PRODUCT_NAME = uniffi_automerge;
 				SKIP_INSTALL = YES;
-				SUPPORTED_PLATFORMS = "macosx iphonesimulator iphoneos";
+				SUPPORTED_PLATFORMS = "xrsimulator xros macosx iphonesimulator iphoneos";
 			};
 			name = Release;
 		};
@@ -182,7 +182,7 @@
 				INSTALL_OWNER = "";
 				PRODUCT_NAME = uniffi_automerge;
 				SKIP_INSTALL = YES;
-				SUPPORTED_PLATFORMS = "macosx iphonesimulator iphoneos";
+				SUPPORTED_PLATFORMS = "xrsimulator xros macosx iphonesimulator iphoneos";
 			};
 			name = Debug;
 		};
@@ -222,6 +222,7 @@
 				SDKROOT = macosx;
 				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
 				MACOSX_DEPLOYMENT_TARGET = 27.0;
+				XROS_DEPLOYMENT_TARGET = 27.0;
 				SUPPORTS_MACCATALYST = YES;
 			};
 			name = Release;
@@ -243,6 +244,7 @@
 				SDKROOT = macosx;
 				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
 				MACOSX_DEPLOYMENT_TARGET = 27.0;
+				XROS_DEPLOYMENT_TARGET = 27.0;
 				SUPPORTS_MACCATALYST = YES;
 			};
 			name = Debug;

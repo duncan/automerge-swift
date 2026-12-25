@@ -89,7 +89,7 @@ public struct SyncState: @unchecked Sendable {
     /// Serialize this sync state
     ///
     /// The serialized representation does not include session data which
-    /// depends on reliable in-order delivery. That is, you don'o't need to call
+    /// depends on reliable in-order delivery. That is, you don't need to call
     /// ``reset()`` on a decoded sync state.
     public func encode() -> Data {
         sync {

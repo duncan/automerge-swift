@@ -320,11 +320,12 @@ interface Doc {
     ObjType object_type(ObjId obj);
 
     [Throws=DocError]
-    sequence<PathElement> path(ObjId obj);
+    sequence<PathElement> path(ObjId obj, sequence<ChangeHash>? heads);
 
     sequence<ChangeHash> heads();
 
     boolean has_changes(sequence<ChangeHash> hashes);
+    sequence<ChangeHash>? latest(sequence<ChangeHash> hashes);
     boolean covers(sequence<ChangeHash> heads, sequence<ChangeHash> hashes);
     [Throws=DocError]
     sequence<ChangeHash> changes(sequence<ChangeHash> heads);

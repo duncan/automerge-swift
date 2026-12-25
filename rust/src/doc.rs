@@ -110,11 +110,6 @@ pub(crate) fn to_delete_count(value: i64) -> isize {
 /// Whatever the core can only do between transactions goes through `committed`.
 pub struct Doc(RwLock<automerge::AutoCommit>);
 
-// These are okay because on the swift side we wrap all accesses of the
-// document to ensure they are only accessed from a single thread
-unsafe impl Send for Doc {}
-unsafe impl Sync for Doc {}
-
 /// Only an attested document can refuse to sync or to change its author, and this wrapper never makes or loads one.
 const NEVER_ATTESTED: &str = "the document isn't attested";
 
@@ -906,15 +901,20 @@ impl Doc {
     ) -> Result<T, DocError> {
         let mut heads: Vec<am::ChangeHash> = heads.into_iter().map(Into::into).collect();
         heads.sort_unstable();
-        self.committed(|doc| {
+        let copy = self.committed(|doc| {
             let mut current = doc.get_heads();
             current.sort_unstable();
             if current == heads {
-                f(doc)
+                Ok(f(doc))
             } else {
-                f(&mut doc.fork_at(&heads)?)
+                Err((doc.clone(), f))
             }
-        })
+        });
+        match copy {
+            Ok(result) => result,
+            // Building an earlier version is slow, so do it after `committed` has let go of the document.
+            Err((mut doc, f)) => f(&mut doc.fork_at(&heads)?),
+        }
     }
 
     /// Whether the document has every one of these changes.
@@ -923,6 +923,29 @@ impl Doc {
             hashes
                 .into_iter()
                 .all(|hash| doc.get_change_meta_by_hash(&hash.into()).is_some())
+        })
+    }
+
+    /// Leaves out changes that others in the list already include. `None` if the document doesn't have them all.
+    pub fn latest(&self, hashes: Vec<ChangeHash>) -> Option<Vec<ChangeHash>> {
+        let hashes: Vec<am::ChangeHash> = hashes.into_iter().map(Into::into).collect();
+        self.committed(|doc| {
+            if !hashes
+                .iter()
+                .all(|hash| doc.get_change_meta_by_hash(hash).is_some())
+            {
+                return None;
+            }
+            if hashes.len() < 2 {
+                return Some(hashes.into_iter().map(ChangeHash::from).collect());
+            }
+            let latest = hashes.iter().filter(|hash| {
+                let others: Vec<_> = hashes.iter().filter(|h| h != hash).copied().collect();
+                doc.get_changes_meta(&others)
+                    .iter()
+                    .any(|change| change.hash == **hash)
+            });
+            Some(latest.map(|hash| ChangeHash::from(*hash)).collect())
         })
     }
 
@@ -1084,10 +1107,20 @@ impl Doc {
             .collect()
     }
 
-    pub fn path(&self, obj: ObjId) -> Result<Vec<PathElement>, DocError> {
+    pub fn path(
+        &self,
+        obj: ObjId,
+        heads: Option<Vec<ChangeHash>>,
+    ) -> Result<Vec<PathElement>, DocError> {
         let doc = crate::lock::read(&self.0);
         let obj = am::ObjId::from(obj);
-        let path = doc.parents(obj)?.path();
+        let path = match heads {
+            Some(heads) => {
+                let heads: Vec<_> = heads.into_iter().map(am::ChangeHash::from).collect();
+                doc.parents_at(obj, &heads)?.path()
+            }
+            None => doc.parents(obj)?.path(),
+        };
         Ok(path
             .into_iter()
             .map(|(id, prop)| PathElement::new(prop, id))

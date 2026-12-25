@@ -683,6 +683,8 @@ public protocol DocProtocol: AnyObject, Sendable {
     
     func joinBlock(obj: ObjId, index: UInt64) throws 
     
+    func latest(hashes: [ChangeHash])  -> [ChangeHash]?
+    
     func length(obj: ObjId)  -> UInt64
     
     func lengthAt(obj: ObjId, heads: [ChangeHash])  -> UInt64
@@ -707,7 +709,7 @@ public protocol DocProtocol: AnyObject, Sendable {
     
     func objectType(obj: ObjId) throws  -> ObjType
     
-    func path(obj: ObjId) throws  -> [PathElement]
+    func path(obj: ObjId, heads: [ChangeHash]?) throws  -> [PathElement]
     
     func putValueInList(obj: ObjId, index: UInt64, value: HydratedValue, insert: Bool) throws  -> ObjId?
     
@@ -1300,6 +1302,16 @@ open func joinBlock(obj: ObjId, index: UInt64)throws   {try rustCallWithError(Ff
 }
 }
     
+open func latest(hashes: [ChangeHash]) -> [ChangeHash]?  {
+    return try!  FfiConverterOptionSequenceTypeChangeHash.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_uniffi_automerge_fn_method_doc_latest(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceTypeChangeHash.lower(hashes),uniffiCallStatus
+    )
+})
+}
+    
 open func length(obj: ObjId) -> UInt64  {
     return try!  FfiConverterUInt64.lift(try! rustCall() {
         uniffiCallStatus in
@@ -1432,12 +1444,13 @@ open func objectType(obj: ObjId)throws  -> ObjType  {
 })
 }
     
-open func path(obj: ObjId)throws  -> [PathElement]  {
+open func path(obj: ObjId, heads: [ChangeHash]?)throws  -> [PathElement]  {
     return try  FfiConverterSequenceTypePathElement.lift(try rustCallWithError(FfiConverterTypeDocError_lift) {
         uniffiCallStatus in
     uniffi_uniffi_automerge_fn_method_doc_path(
             self.uniffiCloneHandle(),
-        FfiConverterTypeObjId_lower(obj),uniffiCallStatus
+        FfiConverterTypeObjId_lower(obj),
+        FfiConverterOptionSequenceTypeChangeHash.lower(heads),uniffiCallStatus
     )
 })
 }
@@ -4857,6 +4870,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_uniffi_automerge_checksum_method_doc_join_block() != 51758) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_uniffi_automerge_checksum_method_doc_latest() != 4562) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_uniffi_automerge_checksum_method_doc_length() != 7751) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -4893,7 +4909,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_uniffi_automerge_checksum_method_doc_object_type() != 10576) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_uniffi_automerge_checksum_method_doc_path() != 6512) {
+    if (uniffi_uniffi_automerge_checksum_method_doc_path() != 634) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_uniffi_automerge_checksum_method_doc_put_value_in_list() != 55475) {

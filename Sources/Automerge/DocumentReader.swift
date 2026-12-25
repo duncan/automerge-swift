@@ -14,7 +14,8 @@ import Foundation
 /// }
 /// ```
 ///
-/// Reading throws ``AutomergeError/unknownObject`` if the object isn't in the document. Positions in text count in the
+/// Reading throws ``AutomergeError/unknownObject`` if the object isn't in the document. A snapshot reads an
+/// object that was made after it as empty. Positions in text count in the
 /// document's ``TextEncoding``.
 public protocol DocumentReader: ~Copyable {
     /// What the package reads from. Only ``Snapshot`` and ``Transaction`` can conform.
@@ -146,8 +147,8 @@ extension DocumentReader where Self: ~Copyable {
 
     /// The steps from the root to the object.
     public func path<Kind>(to object: ObjectID<Kind>) throws(AutomergeError) -> [PathElement] {
-        let core = source.core
-        return try engine { try core.path(obj: object.bytes) }.map(PathElement.init(ffi:))
+        let source = source
+        return try engine { try source.core.path(obj: object.bytes, heads: source.heads) }.map(PathElement.init(ffi:))
     }
 
     // MARK: Text

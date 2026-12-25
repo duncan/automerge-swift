@@ -2,6 +2,8 @@ import Automerge
 import Foundation
 
 /// Which values encoding may replace with a value of another type.
+///
+/// In a list, an element whose type can't change is removed instead, and the new one inserted.
 public enum TypeChanges: Hashable, Sendable {
     /// None, apart from null.
     case none
@@ -174,13 +176,17 @@ extension Transaction {
                 if try self.string(of: id) != string { try update(id, to: string) }
             case let (.scalar(.counter(old)), .scalar(.counter(new))):
                 guard new != old else { return }
+                let (amount, overflow) = new.subtractingReportingOverflow(old)
                 switch place {
-                case let .key(key, map): try increment(key, by: new - old, in: map)
-                case let .index(index, list): try increment(at: index, by: new - old, in: list)
+                // Another device can have put the counter too far away to reach by adding.
+                case let .key(key, map) where overflow: try set(key, to: .counter(new), in: map)
+                case let .index(index, list) where overflow: try set(index, to: .counter(new), in: list)
+                case let .key(key, map): try increment(key, by: amount, in: map)
+                case let .index(index, list): try increment(at: index, by: amount, in: list)
                 }
             case let (.scalar(old), .scalar(new)) where old == new: break
             default:
-                guard path.typeChanges.allow(old, new) else { throw TypeChangeError(path: path.keys) }
+                guard path.typeChanges.allow(old.map(Kind.init), Kind(new)) else { throw TypeChangeError(path: path.keys) }
                 switch place {
                 case let .key(key, map): try set(key, to: new, in: map)
                 case let .index(index, list): try set(index, to: new, in: list)
@@ -196,7 +202,12 @@ extension Transaction {
         for (nextFrom, nextTo) in commonElements(before, after) + [(old.count, new.count)] {
             // Between elements that stayed, change values in place, then remove or insert the rest.
             while from < nextFrom, to < nextTo, !before[from].isID, !after[to].isID {
-                try match(.index(index, list), new[to], &path)
+                if path.typeChanges.allow(Kind(old[from]), Kind(new[to])) {
+                    try match(.index(index, list), new[to], &path)
+                } else {
+                    try remove(at: index, from: list)
+                    try insert(new[to], at: index, in: list)
+                }
                 (index, from, to) = (index + 1, from + 1, to + 1)
             }
             while from < nextFrom {
@@ -221,8 +232,8 @@ private func commonElements(_ old: [Identity], _ new: [Identity]) -> [(Int, Int)
     let end = zip(old[start...].reversed(), new[start...].reversed()).prefix { $0 == $1 }.count
     let (oldMiddle, newMiddle) = (start ..< old.count - end, start ..< new.count - end)
 
-    var middle: [(Int, Int)] = []
-    // Comparing two long lists that differ everywhere takes time proportional to the product of their lengths.
+    let middle: [(Int, Int)]
+    // The full comparison can take time proportional to the product of the lengths.
     if oldMiddle.count * newMiddle.count <= 4_000_000 {
         var (removed, inserted) = (Set<Int>(), Set<Int>())
         for change in new[newMiddle].difference(from: old[oldMiddle]) {
@@ -234,22 +245,75 @@ private func commonElements(_ old: [Identity], _ new: [Identity]) -> [(Int, Int)
         middle = Array(zip(
             oldMiddle.filter { !removed.contains($0) }, newMiddle.filter { !inserted.contains($0) }
         ))
+    } else {
+        middle = commonUniqueElements(old, oldMiddle, new, newMiddle)
     }
     return (0 ..< start).map { ($0, $0) } + middle
         + (0 ..< end).map { (old.count - end + $0, new.count - end + $0) }
 }
 
+/// The longest run, in order, of elements that are in each range exactly once. Elements with an ID always are, unless
+/// two have the same one.
+private func commonUniqueElements(
+    _ old: [Identity], _ oldRange: Range<Int>, _ new: [Identity], _ newRange: Range<Int>
+) -> [(Int, Int)] {
+    func unique(_ elements: [Identity], _ range: Range<Int>) -> [Identity: Int] {
+        Dictionary(range.map { (elements[$0], $0) }) { _, _ in -1 }.filter { $0.value >= 0 }
+    }
+    let (oldPositions, newPositions) = (unique(old, oldRange), unique(new, newRange))
+    let pairs = oldRange.compactMap { from -> (Int, Int)? in
+        guard oldPositions[old[from]] == from, let to = newPositions[old[from]] else { return nil }
+        return (from, to)
+    }
+    // The longest increasing subsequence of the new positions. `ends[n]` is the pair that ends the best run of n + 1.
+    var (ends, previous) = ([Int](), [Int?](repeating: nil, count: pairs.count))
+    for (index, pair) in pairs.enumerated() {
+        var (low, high) = (0, ends.count)
+        while low < high {
+            let middle = (low + high) / 2
+            if pairs[ends[middle]].1 < pair.1 { low = middle + 1 } else { high = middle }
+        }
+        previous[index] = low > 0 ? ends[low - 1] : nil
+        if low == ends.count { ends.append(index) } else { ends[low] = index }
+    }
+    var (result, next) = ([(Int, Int)](), ends.last)
+    while let index = next {
+        result.append(pairs[index])
+        next = previous[index]
+    }
+    return result.reversed()
+}
+
+private enum Kind: Equatable {
+    case map, list, text
+    case scalar(ScalarValue)
+
+    init(_ value: Value) {
+        switch value {
+        case .map: self = .map
+        case .list: self = .list
+        case .text: self = .text
+        case let .scalar(value): self = .scalar(value)
+        }
+    }
+
+    init(_ value: AutomergeValue) {
+        switch value {
+        case .map: self = .map
+        case .list: self = .list
+        case .text: self = .text
+        case let .scalar(value): self = .scalar(value)
+        }
+    }
+}
+
 extension TypeChanges {
-    fileprivate func allow(_ old: Value?, _ new: AutomergeValue) -> Bool {
-        guard let old, old != .scalar(.null), new != .null else { return true }
-        switch self {
-        case .all: return true
-        case .none:
-            guard case let .scalar(old) = old, case let .scalar(new) = new else { return false }
-            return old.hasSameType(as: new)
-        case .scalars:
-            guard case .scalar = old, case .scalar = new else { return false }
-            return true
+    fileprivate func allow(_ old: Kind?, _ new: Kind) -> Bool {
+        guard let old, old != .scalar(.null), new != .scalar(.null), old != new else { return true }
+        switch (old, new, self) {
+        case (_, _, .all), (.scalar, .scalar, .scalars): return true
+        case let (.scalar(old), .scalar(new), .none): return old.hasSameType(as: new)
+        default: return false
         }
     }
 }

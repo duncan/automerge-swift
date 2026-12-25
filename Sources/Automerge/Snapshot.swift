@@ -20,6 +20,9 @@ public struct Snapshot: DocumentReader, Sendable {
 
     public var source: ReaderSource { ReaderSource(core: core, heads: heads.ffi) }
 
+    /// The units that positions in text count in. ``save()`` doesn't store it.
+    public var textEncoding: TextEncoding { core.textEncoding().textEncoding }
+
     // MARK: Copies
 
     /// Makes a document with the same history up to this version, and its own actor.
@@ -42,8 +45,8 @@ public struct Snapshot: DocumentReader, Sendable {
 
     /// An earlier version of the same document.
     public func snapshot(at heads: Heads) throws(AutomergeError) -> Snapshot {
-        guard contains(heads) else { throw .unknownHeads }
-        return Snapshot(core: core, heads: heads)
+        guard contains(heads), let latest = core.latest(hashes: heads.ffi) else { throw .unknownHeads }
+        return Snapshot(core: core, heads: Heads(ffi: latest))
     }
 
     /// The changes in this version that aren't in an earlier one, oldest first.

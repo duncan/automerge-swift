@@ -35,6 +35,7 @@ private final class Node {
     func child(_ key: String) -> Node {
         var fields: [String: Node] = [:]
         if case let .map(existing) = content { fields = existing }
+        content = .empty // Otherwise changing the fields copies them.
         let node = Node()
         fields[key] = node
         content = .map(fields)
@@ -44,14 +45,21 @@ private final class Node {
     func append() -> Node {
         var nodes: [Node] = []
         if case let .list(existing) = content { nodes = existing }
+        content = .empty // Otherwise appending copies the list, which takes quadratic time.
         let node = Node()
-        content = .list(nodes + [node])
+        nodes.append(node)
+        content = .list(nodes)
         return node
     }
 
     var count: Int {
         if case let .list(nodes) = content { nodes.count } else { 0 }
     }
+}
+
+extension Date {
+    /// The date as a document returns it, in whole milliseconds, so that a date that hasn't changed compares as equal.
+    fileprivate var asStored: Date { Date(timeIntervalSince1970: (timeIntervalSince1970 * 1000).rounded() / 1000) }
 }
 
 private struct TreeEncoder: Encoder {
@@ -61,7 +69,7 @@ private struct TreeEncoder: Encoder {
 
     func box<T: Encodable>(_ value: T) throws {
         switch value {
-        case let value as Date: node.content = .value(.timestamp(value))
+        case let value as Date: node.content = .value(.timestamp(value.asStored))
         case let value as Data: node.content = .value(.bytes(value))
         case let value as URL: node.content = .value(.string(value.absoluteString))
         case let value as AutomergeText: node.content = .value(.text(value.value))

@@ -13,7 +13,7 @@ public protocol SequenceObject {}
 /// Identifies a map, list or text in a document.
 ///
 /// The kind is part of the type, so a text operation on a map doesn't compile. IDs stay the same in every copy of a
-/// document.
+/// document. Don't keep the ID of an object made in a transaction that rolls back: a later object can get the same one.
 public struct ObjectID<Kind>: Hashable, Sendable {
     let bytes: [UInt8]
 }

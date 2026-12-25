@@ -87,8 +87,8 @@ public final class Document {
 
     /// An earlier version.
     public func snapshot(at heads: Heads) throws(AutomergeError) -> Snapshot {
-        guard core.hasChanges(hashes: heads.ffi) else { throw .unknownHeads }
-        return Snapshot(core: core, heads: heads)
+        guard let latest = core.latest(hashes: heads.ffi) else { throw .unknownHeads }
+        return Snapshot(core: core, heads: Heads(ffi: latest))
     }
 
     /// The units that positions in text count in.
@@ -156,7 +156,8 @@ public final class Document {
 
     /// Applies changes from ``Snapshot/encodedChanges(since:)``.
     ///
-    /// Changes that need others the document doesn't have wait until those arrive.
+    /// Changes that need others the document doesn't have wait until those arrive. Data that's damaged or cut short
+    /// doesn't always throw: the document applies the changes before the damage and ignores the rest.
     @discardableResult
     public func apply(_ encodedChanges: Data) throws(AutomergeError) -> DocumentChange {
         requireNoTransaction()
@@ -238,7 +239,8 @@ public final class Document {
 
     /// Every change from now on, in order, once each.
     ///
-    /// Each call returns a separate stream. It ends when the document goes away.
+    /// Each call returns a separate stream. It ends when the document goes away. A stream
+    /// keeps the changes that you haven't read yet, and each one keeps the document's storage in memory.
     public func changes() -> AsyncStream<DocumentChange> { observers.stream() }
 }
 

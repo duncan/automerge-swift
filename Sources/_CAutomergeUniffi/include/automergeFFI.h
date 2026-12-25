@@ -484,6 +484,11 @@ void uniffi_uniffi_automerge_fn_method_doc_increment_in_map(uint64_t ptr, RustBu
 void uniffi_uniffi_automerge_fn_method_doc_join_block(uint64_t ptr, RustBuffer obj, uint64_t index, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_LATEST
+#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_LATEST
+RustBuffer uniffi_uniffi_automerge_fn_method_doc_latest(uint64_t ptr, RustBuffer hashes, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_LENGTH
 #define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_LENGTH
 uint64_t uniffi_uniffi_automerge_fn_method_doc_length(uint64_t ptr, RustBuffer obj, RustCallStatus *_Nonnull out_status
@@ -546,7 +551,7 @@ RustBuffer uniffi_uniffi_automerge_fn_method_doc_object_type(uint64_t ptr, RustB
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_PATH
 #define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_PATH
-RustBuffer uniffi_uniffi_automerge_fn_method_doc_path(uint64_t ptr, RustBuffer obj, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_uniffi_automerge_fn_method_doc_path(uint64_t ptr, RustBuffer obj, RustBuffer heads, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_PUT_VALUE_IN_LIST
@@ -1263,6 +1268,12 @@ uint16_t uniffi_uniffi_automerge_checksum_method_doc_increment_in_map(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_JOIN_BLOCK
 #define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_JOIN_BLOCK
 uint16_t uniffi_uniffi_automerge_checksum_method_doc_join_block(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_LATEST
+#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_LATEST
+uint16_t uniffi_uniffi_automerge_checksum_method_doc_latest(void
     
 );
 #endif

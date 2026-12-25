@@ -34,8 +34,7 @@ public struct ElementID: Sendable {
     }
 }
 
-// An operation's actor and counter identify it within a document, so they alone decide equality. The object's bytes
-// include its actor's index in the document, which can change as actors arrive.
+// An operation's actor and counter identify it within a document, so they alone decide equality.
 extension ElementID: Hashable {
     public static func == (lhs: ElementID, rhs: ElementID) -> Bool {
         lhs.actor == rhs.actor && lhs.counter == rhs.counter

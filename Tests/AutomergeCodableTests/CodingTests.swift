@@ -148,15 +148,20 @@ private func document(_ model: Model) throws -> Document {
     let doc = Document()
     try doc.change { try $0.encode(Strings()) }
     let before = doc.heads
-    #expect(throws: TypeChangeError(path: ["list", "0"])) { try doc.change { try $0.encode(Texts()) } }
+    #expect(throws: TypeChangeError(path: ["list"])) { try doc.change { try $0.encode(["list": 1]) } }
     #expect(throws: TypeChangeError(path: ["a"])) {
         try doc.change { try $0.encode(Numbers(), typeChanges: .none) }
     }
     #expect(doc.heads == before)
     try doc.change { try $0.encode(Numbers()) }
     #expect(try doc.snapshot["a"] == .scalar(.int(1)))
-    try doc.change { try $0.encode(Texts(), typeChanges: .all) }
-    #expect(try doc.snapshot.contents() == ["a": "1", "list": [.text("Hello")]])
+    try doc.change { try $0.encode(["list": 1], typeChanges: .all) }
+    #expect(try doc.snapshot.contents() == ["list": 1])
+    // A list can lose one element and gain another, whatever their types.
+    let list = Document()
+    try list.change { try $0.encode(Strings()) }
+    try list.change { try $0.encode(Texts(), typeChanges: .none) }
+    #expect(try list.snapshot.contents() == ["a": "1", "list": [.text("Hello")]])
 }
 
 @Test func aFailureLeavesEarlierEdits() throws {
@@ -274,4 +279,81 @@ private final class Dog: Animal {
     #expect(try doc.snapshot.decode(Old.self) == Old())
     // Encoding the same value makes no edits, so both encoders store it the same way.
     #expect(try doc.change { try $0.encode(Old()) }.change.isEmpty)
+}
+
+@Test func datesInListsMerge() throws {
+    let base = Date(timeIntervalSince1970: 1_700_000_000.123_456_7)
+    let dates = [base, base + 1, base + 2]
+    let doc = Document()
+    try doc.change { try $0.encode(["dates": dates]) }
+    #expect(try doc.change { try $0.encode(["dates": dates]) }.change.isEmpty)
+    let other = doc.snapshot.fork()
+    try doc.change { try $0.encode(["dates": [base - 1] + dates]) }
+    try other.change { try $0.encode(["dates": [base - 2] + dates]) }
+    try doc.merge(other.snapshot)
+    let merged = try #require(try doc.snapshot.decode([String: [Date]].self)["dates"])
+    #expect(merged.map { Int(($0.timeIntervalSince(base)).rounded()) }.sorted() == [-2, -1, 0, 1, 2])
+}
+
+@Test func longListsKeepOtherPeoplesEdits() throws {
+    for count in [100, 2500] {
+        var items = (0 ..< count).map { Item(id: String($0), name: "Item") }
+        let doc = Document()
+        try doc.change { try $0.encode(["items": items]) }
+        let other = doc.snapshot.fork()
+        var theirs = items
+        theirs[count / 2].name = "Renamed"
+        try other.change { try $0.encode(["items": theirs]) }
+        items.insert(Item(id: "first", name: "Item"), at: 0)
+        items.swapAt(10, 11)
+        items.append(Item(id: "last", name: "Item"))
+        #expect(try doc.change { try $0.encode(["items": items]) }.change.patches().count < 20)
+        #expect(try doc.snapshot.decode([String: [Item]].self) == ["items": items])
+        try doc.merge(other.snapshot)
+        items[count / 2 + 1].name = "Renamed"
+        #expect(try doc.snapshot.decode([String: [Item]].self) == ["items": items])
+    }
+}
+
+@Test func longListsMatchAnyNewValue() throws {
+    let doc = Document()
+    for _ in 0 ..< 2 {
+        // Too long for the full comparison, with some values in both lists, moved, repeated or missing.
+        let values = (0 ..< 2200).map { _ in Int.random(in: 0 ..< 4000) }
+        try doc.change { try $0.encode(["list": values]) }
+        #expect(try doc.snapshot.decode([String: [Int]].self) == ["list": values])
+    }
+}
+
+@Test func listsOfMixedTypesCanChangeOrder() throws {
+    let doc = Document()
+    let list = try doc.change { try $0.makeList("list", ["a", ["k": 1]]) }.result
+    enum Element: Codable, Equatable {
+        case string(String), map([String: Int])
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.singleValueContainer()
+            if let string = try? container.decode(String.self) { self = .string(string) } else {
+                self = try .map(container.decode([String: Int].self))
+            }
+        }
+        func encode(to encoder: any Encoder) throws {
+            var container = encoder.singleValueContainer()
+            switch self {
+            case let .string(string): try container.encode(string)
+            case let .map(map): try container.encode(map)
+            }
+        }
+    }
+    for value: [Element] in [[.map(["k": 1]), .string("a")], [.map(["k": 2])], [.string("b")]] {
+        try doc.change { try $0.encode(value, to: "list") }
+        #expect(try doc.snapshot.decode([Element].self, from: "list") == value)
+    }
+    #expect(try doc.snapshot["list"] == .list(list))
+}
+
+@Test func countersFarApartDontCrash() throws {
+    let doc = Document()
+    try doc.change { try $0.set("votes", to: .counter(.min)) }
+    try doc.change { try $0.encode(["votes": Counter(1)]) }
+    #expect(try doc.snapshot["votes"] == .scalar(.counter(1)))
 }

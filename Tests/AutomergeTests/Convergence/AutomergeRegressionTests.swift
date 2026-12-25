@@ -18,7 +18,7 @@ struct AutomergeRegressionTests {
 
         // Both of these rebuild the change's bytes; the second is what syncing does.
         let history = try doc.snapshot.changes().map(\.hash)
-        #expect(history.compactMap { doc.snapshot.change($0) }.count == history.count)
+        #expect(history.compactMap { doc.change(with: $0) }.count == history.count)
         #expect(doc.syncMessage(for: SyncState()) != nil)
     }
 

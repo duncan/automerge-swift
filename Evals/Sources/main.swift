@@ -121,9 +121,8 @@ struct Adapter {
             return try observation.inspect()
         case "cursor", "elements", "position": return try anchor(op, r, in: doc)
         case "changes":
-            let version = doc.snapshot
-            return try version.changes(since: heads(r["since"])).map {
-                try required(version.change($0.hash), "Missing change").bytes.hex
+            return try doc.snapshot.changes(since: heads(r["since"])).map {
+                try required(doc.change(with: $0.hash), "Missing change").bytes.hex
             }
         case "apply":
             var batch = Data()

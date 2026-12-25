@@ -235,6 +235,28 @@ public final class Document {
         }
     }
 
+    /// Everyone who has made a change that the document has, whichever version it's in.
+    ///
+    /// For the authors in one version, use ``Snapshot/changes(since:)``.
+    public var authors: [AuthorID] { core.authors().map(AuthorID.init(ffi:)) }
+
+    /// The author that an actor's changes belong to, if they name one.
+    public func author(of actor: ActorID) -> AuthorID? {
+        core.authorForActor(actor: [UInt8](actor.data)).map(AuthorID.init(ffi:))
+    }
+
+    /// The actors that an author has made changes with.
+    public func actors(of author: AuthorID) -> [ActorID] {
+        core.actorsForAuthor(author: [UInt8](author.data)).map(ActorID.init(ffi:))
+    }
+
+    // MARK: Finding a change
+
+    /// One change with its bytes, or `nil` if the document doesn't have it.
+    public func change(with hash: ChangeHash) -> Change? {
+        core.changeByHash(hash: hash.bytes).map(Change.init)
+    }
+
     // MARK: Observing
 
     /// Every change from now on, in order, once each.

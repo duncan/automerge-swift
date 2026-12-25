@@ -56,10 +56,11 @@ func hex<Bytes: Sequence>(_ bytes: Bytes) -> String where Bytes.Element == UInt8
 /// every value along with the one that wins.
 enum CorpusDump {
     static func json(for doc: Snapshot) throws -> JSONValue {
-        try .object([
+        let document = doc.fork()
+        return try .object([
             "root": try contents(of: doc),
             "history": .array(doc.changes().map { listed in
-                guard let change = doc.change(listed.hash) else { return .null }
+                guard let change = document.change(with: listed.hash) else { return .null }
                 return .object([
                     "actor": .string(change.actorID.description.lowercased()),
                     "message": change.message.map(JSONValue.string) ?? .null,

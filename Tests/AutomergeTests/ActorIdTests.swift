@@ -88,7 +88,7 @@ class ActorTests: XCTestCase {
         _ = doc.snapshot.save()
 
         // Verify the changes
-        let changes = try doc.snapshot.changes().map(\.hash).map { doc.snapshot.change($0) }
+        let changes = try doc.snapshot.changes().map(\.hash).map { doc.change(with: $0) }
         XCTAssertEqual(changes.count, 2)
         XCTAssertEqual(changes[0]!.actorID, actor1)
         XCTAssertEqual(changes[1]!.actorID, actor2)

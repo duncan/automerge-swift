@@ -10,7 +10,7 @@ public struct Change: Hashable, Sendable {
     /// The author stored in this change itself, which is `nil` for most changes.
     ///
     /// Automerge stores an author only in the first change each actor makes, and it covers all that actor's
-    /// changes. To find the author of any change, use ``Snapshot/author(of:)``.
+    /// changes. To find the author of any change, use ``Document/author(of:)``.
     public let recordedAuthor: AuthorID?
     /// An optional message associated with the change.
     public let message: String?

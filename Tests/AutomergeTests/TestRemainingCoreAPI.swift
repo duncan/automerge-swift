@@ -79,7 +79,7 @@ final class RemainingCoreAPITests: XCTestCase {
         XCTAssertFalse(doc.snapshot.contains(Heads(doc.heads.hashes.union([unknown]))))
         XCTAssertTrue(doc.snapshot.contains(doc.heads))
         XCTAssertTrue(doc.snapshot.contains(.empty))
-        XCTAssertNil(doc.snapshot.change(unknown))
+        XCTAssertNil(doc.change(with: unknown))
         XCTAssertEqual(doc.missingChanges(for: Heads([unknown])), [unknown])
 
         let before = doc.heads
@@ -158,8 +158,8 @@ final class RemainingCoreAPITests: XCTestCase {
         let edited = try earlier.change { try $0.replace(2 ..< 3, with: "?", in: text) }.change.after
         try doc.merge(earlier.snapshot)
         XCTAssertEqual(try doc.snapshot.string(of: text), "🌊?")
-        let change = try XCTUnwrap(edited.hashes.first.flatMap { doc.snapshot.change($0) })
-        XCTAssertEqual(doc.snapshot.author(of: change.actorID), author)
+        let change = try XCTUnwrap(edited.hashes.first.flatMap { doc.change(with: $0) })
+        XCTAssertEqual(doc.author(of: change.actorID), author)
     }
 
     // MARK: Empty changes and statistics

@@ -26,7 +26,7 @@ extension OperationID: CustomStringConvertible {
 public struct Candidate: Identifiable, Hashable, Sendable {
     /// The operation that wrote the value.
     ///
-    /// Use its ``OperationID/actor`` to find who wrote the value, with ``Snapshot/author(of:)``.
+    /// Use its ``OperationID/actor`` to find who wrote the value, with ``Document/author(of:)``.
     public let id: OperationID
     /// The value.
     public let value: Value

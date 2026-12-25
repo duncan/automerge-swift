@@ -44,7 +44,7 @@ for change in try document.snapshot.changes() {
 
 The document's own author isn't saved, because different people can load the same data. Author IDs in changes are permanent and go to everyone who gets the document, so use a UUID rather than a name or an email address.
 
-- **An actor has one author.** Automerge stores it in the actor's first change, so ``Change/recordedAuthor`` is `nil` for the others. ``ChangeMetadata/author`` and ``Snapshot/author(of:)`` cover every change.
+- **An actor has one author.** Automerge stores it in the actor's first change, so ``Change/recordedAuthor`` is `nil` for the others. ``ChangeMetadata/author`` and ``Document/author(of:)`` cover every change.
 - **Changing the author changes the actor.** Setting ``Document/author`` gives the document a new actor.
 - **Let the document choose its actors.** ``Document/setActor(_:)`` throws if the actor's changes have a different author.
 - **A fork has its own actor**, and keeps the document's author.

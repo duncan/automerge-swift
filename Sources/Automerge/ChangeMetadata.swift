@@ -14,7 +14,7 @@ typealias FfiChangeMetadata = AutomergeUniffi.ChangeMetadata
 /// }
 /// ```
 ///
-/// To get the encoded change itself, for example to send it to another peer, use ``Snapshot/change(_:)``
+/// To get the encoded change itself, for example to send it to another peer, use ``Document/change(with:)``
 /// with ``hash``.
 public struct ChangeMetadata: Equatable, Hashable, Sendable {
     /// The identity of the change, its hash.

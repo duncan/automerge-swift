@@ -34,6 +34,8 @@ When two people change the same property, its type decides what happens:
 - ``Counter`` adds up both people's additions.
 - A list keeps both people's insertions and removals. Elements with an `id` property are matched by it, so edits to an element merge even if it has moved because of insertions before it. Other elements are matched by their whole value.
 
+Don't put ``AutomergeText`` directly in a list. If two people edit the same element, their edits might not merge, because the text no longer matches. Put it in an element with an `id` instead.
+
 ### Encode a value that you've held on to
 
 Encoding makes the document match your value. If changes arrived after you decoded it, that would undo them. Keep the heads that the value came from, and your changes merge with the ones that arrived:

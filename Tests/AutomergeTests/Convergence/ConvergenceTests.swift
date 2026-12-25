@@ -117,7 +117,7 @@ struct ConvergenceTests {
             try merged.merge(replica.snapshot)
         }
         let history = try merged.snapshot.changes()
-        let changes = history.compactMap { merged.snapshot.change($0.hash)?.bytes }
+        let changes = history.compactMap { merged.change(with: $0.hash)?.bytes }
         #expect(changes.count == history.count)
 
         // Changes whose dependencies haven't arrived yet are held until they do.

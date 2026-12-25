@@ -14,7 +14,7 @@ class ChangeInspectionTestCase: XCTestCase {
         timestamp: Date = Date(timeIntervalSince1970: 1000)
     ) throws -> Change {
         try doc.change(message: message, at: timestamp) { try $0.set(key, to: .string(value)) }
-        return try XCTUnwrap(doc.snapshot.change(XCTUnwrap(doc.heads.hashes.first)))
+        return try XCTUnwrap(doc.change(with: XCTUnwrap(doc.heads.hashes.first)))
     }
 
     private func metadata(_ hash: ChangeHash, in doc: Document) throws -> ChangeMetadata? {

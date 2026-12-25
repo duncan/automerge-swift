@@ -15,11 +15,10 @@ import Foundation
 /// ```
 ///
 /// Reading throws ``AutomergeError/unknownObject`` if the object isn't in the document. A snapshot reads an
-/// object that was made after it as empty. Positions in text count in the
-/// document's ``TextEncoding``.
+/// object that was made after it as empty. Positions in text count in the document's ``TextEncoding``.
 public protocol DocumentReader: ~Copyable {
     /// What the package reads from. Only ``Snapshot`` and ``Transaction`` can conform.
-    var source: ReaderSource { get }
+    var _source: ReaderSource { get }
 }
 
 /// What a ``DocumentReader`` reads from.
@@ -35,7 +34,7 @@ extension DocumentReader where Self: ~Copyable {
     /// The value at a key, or `nil` if there isn't one. If values conflict, this is the one that every copy picks.
     public subscript(key: String, in map: MapID = .root) -> Value? {
         get throws(AutomergeError) {
-            let (core, heads) = (source.core, source.heads)
+            let (core, heads) = (_source.core, _source.heads)
             return try engine {
                 if let heads { return try core.getAtInMap(obj: map.bytes, key: key, heads: heads) }
                 return try core.getInMap(obj: map.bytes, key: key)
@@ -45,7 +44,7 @@ extension DocumentReader where Self: ~Copyable {
 
     /// Every value at a key, oldest first. The last is the one that the subscript returns.
     public func candidates(_ key: String, in map: MapID = .root) throws(AutomergeError) -> [Candidate] {
-        let source = source
+        let source = _source
         return try engine { try source.core.candidatesInMap(obj: map.bytes, key: key, heads: source.heads) }
             .map(Candidate.init(ffi:))
     }
@@ -57,7 +56,7 @@ extension DocumentReader where Self: ~Copyable {
 
     /// The map's keys and values, sorted by key.
     public func entries(in map: MapID = .root) throws(AutomergeError) -> [(key: String, value: Value)] {
-        let (core, heads) = (source.core, source.heads)
+        let (core, heads) = (_source.core, _source.heads)
         return try engine {
             try heads.map { try core.mapEntriesAt(obj: map.bytes, heads: $0) } ?? core.mapEntries(obj: map.bytes)
         }.map { ($0.key, Value(ffi: $0.value)) }
@@ -76,7 +75,7 @@ extension DocumentReader where Self: ~Copyable {
     }
 
     private func element(_ index: Int, _ object: [UInt8]) throws(AutomergeError) -> Value? {
-        let (core, heads) = (source.core, source.heads)
+        let (core, heads) = (_source.core, _source.heads)
         let index = try offset(index)
         return try engine {
             if let heads { return try core.getAtInList(obj: object, index: index, heads: heads) }
@@ -86,14 +85,14 @@ extension DocumentReader where Self: ~Copyable {
 
     /// Every value at a position in a list, oldest first. The last is the one that the subscript returns.
     public func candidates(at index: Int, in list: ListID) throws(AutomergeError) -> [Candidate] {
-        let source = source
+        let source = _source
         let index = try offset(index)
         return try engine { try source.core.candidatesInList(obj: list.bytes, index: index, heads: source.heads) }
             .map(Candidate.init(ffi:))
     }
 
     public func values(in list: ListID) throws(AutomergeError) -> [Value] {
-        let (core, heads) = (source.core, source.heads)
+        let (core, heads) = (_source.core, _source.heads)
         return try engine {
             try heads.map { try core.valuesAt(obj: list.bytes, heads: $0) } ?? core.values(obj: list.bytes)
         }.map(Value.init(ffi:))
@@ -124,7 +123,7 @@ extension DocumentReader where Self: ~Copyable {
     }
 
     private func tree(_ object: [UInt8]) throws(AutomergeError) -> AutomergeValue {
-        let source = source
+        let source = _source
         return try AutomergeValue(ffi: engine { try source.core.hydrate(obj: object, heads: source.heads) })
     }
 
@@ -139,7 +138,7 @@ extension DocumentReader where Self: ~Copyable {
     }
 
     private func length(_ object: [UInt8]) throws(AutomergeError) -> Int {
-        let (core, heads) = (source.core, source.heads)
+        let (core, heads) = (_source.core, _source.heads)
         // The engine gives an unknown object no length instead of an error.
         _ = try engine { try core.objectType(obj: object) }
         return Int(heads.map { core.lengthAt(obj: object, heads: $0) } ?? core.length(obj: object))
@@ -147,7 +146,7 @@ extension DocumentReader where Self: ~Copyable {
 
     /// The steps from the root to the object.
     public func path<Kind>(to object: ObjectID<Kind>) throws(AutomergeError) -> [PathElement] {
-        let source = source
+        let source = _source
         return try engine { try source.core.path(obj: object.bytes, heads: source.heads) }.map(PathElement.init(ffi:))
     }
 
@@ -155,7 +154,7 @@ extension DocumentReader where Self: ~Copyable {
 
     /// The text without its marks. A block marker reads as the object replacement character, `U+FFFC`.
     public func string(of text: TextID) throws(AutomergeError) -> String {
-        let (core, heads) = (source.core, source.heads)
+        let (core, heads) = (_source.core, _source.heads)
         return try engine {
             try heads.map { try core.textAt(obj: text.bytes, heads: $0) } ?? core.text(obj: text.bytes)
         }
@@ -163,14 +162,14 @@ extension DocumentReader where Self: ~Copyable {
 
     /// The text in runs with the same marks, and its block markers.
     public func spans(in text: TextID) throws(AutomergeError) -> [Span] {
-        let (core, heads) = (source.core, source.heads)
+        let (core, heads) = (_source.core, _source.heads)
         return try engine {
             try heads.map { try core.spansAt(obj: text.bytes, heads: $0) } ?? core.spans(obj: text.bytes)
         }.map(Span.init(ffi:))
     }
 
     public func marks(in text: TextID) throws(AutomergeError) -> [Mark] {
-        let (core, heads) = (source.core, source.heads)
+        let (core, heads) = (_source.core, _source.heads)
         return try engine {
             try heads.map { try core.marksAt(obj: text.bytes, heads: $0) } ?? core.marks(obj: text.bytes)
         }.map(Mark.init(ffi:))
@@ -178,7 +177,7 @@ extension DocumentReader where Self: ~Copyable {
 
     /// The marks that cover an element, by name.
     public func marks(at index: Int, in text: TextID) throws(AutomergeError) -> [String: ScalarValue] {
-        let source = source
+        let source = _source
         let index = try offset(index)
         guard index < (try count(of: text)) else { throw .indexOutOfRange }
         let marks = try engine {
@@ -189,7 +188,7 @@ extension DocumentReader where Self: ~Copyable {
 
     /// The fields of the block marker at a position, or `nil` if there's a character there.
     public func block(at index: Int, in text: TextID) throws(AutomergeError) -> [String: AutomergeValue]? {
-        let (core, heads) = (source.core, source.heads)
+        let (core, heads) = (_source.core, _source.heads)
         let index = try offset(index)
         return try engine {
             if let heads { return try core.getBlockAt(obj: text.bytes, index: index, heads: heads) }
@@ -201,11 +200,13 @@ extension DocumentReader where Self: ~Copyable {
 
     /// A cursor that stays with the element at a position as others edit around it.
     ///
+    /// At or past the end, this gives a cursor that stays at the end as the object grows. It doesn't throw.
+    ///
     /// - Parameter bias: Where the cursor goes if its element is deleted: to the element before or after it.
     public func cursor<Kind: SequenceObject>(
         at index: Int, in object: ObjectID<Kind>, bias: CursorBias = .after
     ) throws(AutomergeError) -> Cursor {
-        let (core, heads) = (source.core, source.heads)
+        let (core, heads) = (_source.core, _source.heads)
         let index = try offset(index)
         return try Cursor(bytes: engine {
             try heads.map {
@@ -218,7 +219,7 @@ extension DocumentReader where Self: ~Copyable {
     public func position<Kind: SequenceObject>(
         of cursor: Cursor, in object: ObjectID<Kind>
     ) throws(AutomergeError) -> Int {
-        let (core, heads) = (source.core, source.heads)
+        let (core, heads) = (_source.core, _source.heads)
         return try Int(engine {
             try heads.map { try core.cursorPositionAt(obj: object.bytes, cursor: cursor.bytes, heads: $0) }
                 ?? core.cursorPosition(obj: object.bytes, cursor: cursor.bytes)
@@ -231,7 +232,7 @@ extension DocumentReader where Self: ~Copyable {
     public func elementIDs<Kind: SequenceObject>(
         _ range: Range<Int>, in object: ObjectID<Kind>
     ) throws(AutomergeError) -> [ElementID] {
-        let (core, heads) = (source.core, source.heads)
+        let (core, heads) = (_source.core, _source.heads)
         let (start, end) = try (offset(range.lowerBound), offset(range.upperBound))
         return try engine {
             try heads.map { try core.elementIdsAt(obj: object.bytes, start: start, end: end, heads: $0) }
@@ -243,7 +244,7 @@ extension DocumentReader where Self: ~Copyable {
     public func position<Kind: SequenceObject>(
         of element: ElementID, in object: ObjectID<Kind>
     ) throws(AutomergeError) -> Int? {
-        let (core, heads) = (source.core, source.heads)
+        let (core, heads) = (_source.core, _source.heads)
         let id = element.toFfi()
         return try engine {
             if let heads { return try core.elementPositionAt(obj: object.bytes, id: id, heads: heads) }

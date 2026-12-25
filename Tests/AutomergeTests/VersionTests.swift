@@ -52,3 +52,27 @@ import Testing
 @Test func aSnapshotKnowsItsTextEncoding() {
     #expect(Document(textEncoding: .utf16).snapshot.textEncoding == .utf16)
 }
+
+@Test func aVersionsChangesNameItsAuthors() throws {
+    let (alice, bob) = (AuthorID(uuid: UUID()), AuthorID(uuid: UUID()))
+    let document = Document(author: alice)
+    let first = try document.change { try $0.set("a", to: 1) }.change.after
+    document.author = bob
+    let hash = try #require(try document.change { try $0.set("a", to: 2) }.change.after.hashes.first)
+    #expect(Set(document.authors) == [alice, bob])
+    #expect(Set(try document.snapshot.changes().compactMap(\.author)) == [alice, bob])
+    #expect(Set(try document.snapshot(at: first).changes().compactMap(\.author)) == [alice])
+    #expect(document.change(with: hash)?.hash == hash)
+}
+
+@Test func aCursorPastTheEndStaysAtTheEnd() throws {
+    let document = Document()
+    let text = try document.change { edit in
+        let text = try edit.makeText("text")
+        try edit.insert("abc", at: 0, in: text)
+        return text
+    }.result
+    let cursor = try document.snapshot.cursor(at: 100, in: text)
+    try document.change { try $0.insert("def", at: 3, in: text) }
+    #expect(try document.snapshot.position(of: cursor, in: text) == 6)
+}

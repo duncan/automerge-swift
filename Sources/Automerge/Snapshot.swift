@@ -18,7 +18,7 @@ public struct Snapshot: DocumentReader, Sendable {
     /// The version this reads.
     public let heads: Heads
 
-    public var source: ReaderSource { ReaderSource(core: core, heads: heads.ffi) }
+    public var _source: ReaderSource { ReaderSource(core: core, heads: heads.ffi) }
 
     /// The units that positions in text count in. ``save()`` doesn't store it.
     public var textEncoding: TextEncoding { core.textEncoding().textEncoding }
@@ -50,13 +50,14 @@ public struct Snapshot: DocumentReader, Sendable {
     }
 
     /// The changes in this version that aren't in an earlier one, oldest first.
+    ///
+    /// Each names its author, so this gives everyone who had made a change by this version:
+    ///
+    /// ```swift
+    /// let authors = Set(try snapshot.changes().compactMap(\.author))
+    /// ```
     public func changes(since earlier: Heads = .empty) throws(AutomergeError) -> [ChangeMetadata] {
         try engine { try core.changesMetadata(since: known(earlier), heads: heads.ffi) }.map(ChangeMetadata.init)
-    }
-
-    /// One change with its bytes, or `nil` if the document doesn't have it.
-    public func change(_ hash: ChangeHash) -> Change? {
-        core.changeByHash(hash: hash.bytes).map(Change.init)
     }
 
     /// The changes in this version that aren't in an earlier one, as data for ``Document/apply(_:)``.
@@ -85,20 +86,6 @@ public struct Snapshot: DocumentReader, Sendable {
         guard core.hasChanges(hashes: heads.ffi) else { throw .unknownHeads }
         return heads.ffi
     }
-
-    // MARK: People
-
-    /// Everyone who has an author ID in the document.
-    public var authors: [AuthorID] { core.authors().map(AuthorID.init(ffi:)) }
-
-    /// The author that an actor's changes belong to, if they name one.
-    public func author(of actor: ActorID) -> AuthorID? {
-        core.authorForActor(actor: [UInt8](actor.data)).map(AuthorID.init(ffi:))
-    }
-
-    public func actors(of author: AuthorID) -> [ActorID] {
-        core.actorsForAuthor(author: [UInt8](author.data)).map(ActorID.init(ffi:))
-    }
 }
 
 #if canImport(CoreTransferable)
@@ -110,6 +97,11 @@ extension UTType {
     }
 }
 
+/// Drags, copies and shares a snapshot as a saved document.
+///
+/// A saved document doesn't record its ``TextEncoding``, so a snapshot that arrives this way always uses the default one.
+/// To choose another, receive the data yourself and pass it to
+/// ``Document/init(_:textEncoding:author:allowingMissingChanges:)``.
 @available(macOS 13.0, iOS 16.0, *)
 extension Snapshot: Transferable {
     public static var transferRepresentation: some TransferRepresentation {

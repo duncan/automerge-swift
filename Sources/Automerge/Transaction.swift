@@ -26,7 +26,7 @@ public struct Transaction: DocumentReader, ~Copyable {
         document.transactionEnded()
     }
 
-    public var source: ReaderSource { ReaderSource(core: document.core, heads: nil) }
+    public var _source: ReaderSource { ReaderSource(core: document.core, heads: nil) }
 
     /// Makes the edits a change in the document.
     ///

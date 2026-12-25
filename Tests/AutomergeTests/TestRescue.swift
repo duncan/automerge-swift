@@ -45,7 +45,7 @@ class RescueTestCase: XCTestCase {
         let doc = try Document.rescue(Self.brokenMark)
         let history = try doc.snapshot.changes().map(\.hash)
         XCTAssertEqual(history.count, 1)
-        let change = try XCTUnwrap(history.first.flatMap { doc.snapshot.change($0) })
+        let change = try XCTUnwrap(history.first.flatMap { doc.change(with: $0) })
         XCTAssertEqual(change.message, "Rescued from a document that failed to load")
         XCTAssertEqual(change.deps, [])
         XCTAssertEqual(change.actorID, doc.actor)

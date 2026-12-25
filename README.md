@@ -1,4 +1,107 @@
-# Automerge-swift
+# Automerge for Swift
+
+[Automerge](https://automerge.org) lets two devices edit the same data offline. Start with a shopping list containing Milk and Eggs. On your phone, remove Milk. On your laptop, put Bread at the front. Both edits use position zero. When you exchange changes, the list contains Bread and Eggs. The phone removed the item it saw, so the new Bread survives.
+
+Your app chooses where to save the document and how to send changes between devices. Try both devices in one Swift program.
+
+## Run your first example
+
+Use the checkout containing this README and [Groceries.swift](Snippets/Groceries.swift). The examples need the new `Document.change` API. The older [`0.13.0-thinki.1` release](https://github.com/duncan/automerge-swift/blob/0.13.0-thinki.1/README.md) has its own instructions and an incompatible API.
+
+On a Mac with Xcode 27 selected and [rustup](https://rustup.rs) installed, run these commands from the directory containing [Package.swift](Package.swift).
+
+```sh
+rustup toolchain install 1.100.0 --profile minimal
+scripts/run-example Groceries
+```
+
+The script builds the Rust library, links it with the Swift code and runs the example. The first build downloads dependencies. Look for these lines at the end.
+
+```text
+Same history: true
+Before: ["Milk", "Eggs"]
+After: ["Bread", "Eggs"]
+Reopened: ["Bread", "Eggs", "Tea"]
+```
+
+Here’s how the two devices get to the same list. The `change` closure returns a list ID, available as `start.result`. A snapshot holds one version. Forking it gives the laptop its own editable copy.
+
+```swift
+import Automerge
+
+let phone = Document()
+let start = try phone.change { edit in
+    try edit.makeList("groceries", ["Milk", "Eggs"])
+}
+let groceries = start.result
+let original = phone.snapshot
+
+let laptop = original.fork()
+try laptop.change { try $0.insert("Bread", at: 0, in: groceries) }
+try phone.change { try $0.remove(at: 0, from: groceries) }
+
+try phone.merge(laptop.snapshot)
+try laptop.merge(phone.snapshot)
+print("Same history:", phone.heads == laptop.heads)  // true
+
+func items(in snapshot: Snapshot) throws -> [String] {
+    try snapshot.values(in: groceries).compactMap(\.stringValue)
+}
+
+print("Before:", try items(in: original))       // ["Milk", "Eggs"]
+print("After:", try items(in: phone.snapshot))  // ["Bread", "Eggs"]
+```
+
+Each merge updates just its receiver. Once both devices have the same changes, they agree. The [quickstart](Sources/Automerge/Automerge.docc/Quickstart.md) walks through the rest of the example, including saving, reopening and adding Tea.
+
+## Try the other examples
+
+| Run from the package root | Swift source | What to look for |
+| --- | --- | --- |
+| `scripts/run-example History` | [History.swift](Snippets/History.swift) | [One merge delivers two changes](Sources/Automerge/Automerge.docc/ChangesAndHistory.md). Two edits combine in the title, and the user chooses a shop. |
+| `scripts/run-example Sync` | [Sync.swift](Snippets/Sync.swift) | [Two devices exchange messages](Sources/Automerge/Automerge.docc/Sync.md) and agree on Bread and Eggs. |
+| `scripts/run-example Trip` | [Trip.swift](Snippets/Trip.swift) | [A Codable draft](Sources/AutomergeCodable/AutomergeCodable.docc/AutomergeCodable.md) adds one vote while two more arrive. The total is three. |
+
+For a text editor, see [text positions, formatting and cursors](Sources/Automerge/Automerge.docc/EditingText.md). For edits that can fail, see [transactions and rollback](Sources/Automerge/Automerge.docc/EditingSafely.md).
+
+## Building on Apple platforms
+
+SwiftPM supplies the Swift API and the UniFFI header. **The final executable also needs the Rust library** `libuniffi_automerge.a`. Adding the Swift package alone leaves the linker missing the Rust functions.
+
+### A macOS command-line tool
+
+To try your own code, put it in `Snippets/MyExample.swift` alongside the four examples. Import `Automerge` and use top-level Swift statements. From the package root, run
+
+```sh
+cargo +1.100.0 build --locked --lib --manifest-path rust/Cargo.toml --target-dir rust/target
+swift run -Xlinker "$PWD/rust/target/debug/libuniffi_automerge.a" MyExample
+```
+
+### Linking an Xcode app
+
+Add the Rust targets for the platforms you build for. macOS needs none.
+
+```sh
+# iOS
+rustup target add --toolchain 1.100.0 aarch64-apple-ios aarch64-apple-ios-sim
+# Mac Catalyst
+rustup target add --toolchain 1.100.0 aarch64-apple-ios-macabi
+# visionOS
+rustup target add --toolchain 1.100.0 aarch64-apple-visionos aarch64-apple-visionos-sim
+```
+
+Add the Swift dependency where you import Automerge.
+
+- **In an Xcode app target**, add this checkout as a local Swift package. Select the **Automerge** product for the target. Also select **AutomergeCodable** to store your own `Codable` types.
+- **In a Swift package target**, declare the checkout in the package’s dependencies, for example `.package(path: "../automerge-swift")`. Add `.product(name: "Automerge", package: "automerge-swift")` to the consuming target, plus the corresponding `AutomergeCodable` product if needed.
+
+In either case, link the Rust library in the app project.
+
+1. Drag `rust/uniffi_automerge.xcodeproj` into the app project. Keep the project in place.
+2. In the app target’s Build Phases, add **uniffi_automerge.a (static library)** to Target Dependencies and its **libuniffi_automerge.a** product to Link Binary With Libraries. Use the product reference so Xcode selects the library for the destination.
+3. Build the app. Debug builds use Cargo’s dev profile and Release builds use its release profile. The nested project targets macOS, iOS and visionOS 27.0.
+
+## About this fork
 
 This is a fork of [automerge/automerge-swift](https://github.com/automerge/automerge-swift), the Swift library for [Automerge](https://automerge.org). It's based on the work of upstream's authors and contributors, and has the same MIT license. I check it with [automerge-evals](https://github.com/duncan/automerge-evals), which runs the same scenarios against the Rust, JavaScript and Swift versions of Automerge and has each read documents the others wrote.
 
@@ -10,9 +113,7 @@ The fork supports macOS, iOS, Mac Catalyst and visionOS. The tests pass on macOS
 
 ## Versions
 
-Use the tag **`0.13.0-thinki.1`** for a stable API. It's compatible with upstream 0.7.2 apart from the differences below.
-
-`main` has a new API that suits Swift better, and it isn't compatible with that tag or with upstream. Don't follow `main` unless you're ready to change your code with it.
+This Swift API is under development. Pin the revision you tested if you need to build against it again. The stable tag [`0.13.0-thinki.1`](https://github.com/duncan/automerge-swift/blob/0.13.0-thinki.1/README.md) follows the older upstream API with the differences below.
 
 Tags are named for the version of Automerge core they use. The `0.12.0-thinki` releases came with a prebuilt XCFramework. From `0.13.0-thinki.1` on, tags are source only.
 
@@ -35,60 +136,16 @@ The file format is the same. [automerge-evals](https://github.com/duncan/automer
 
 This repository is a subtree of an internal monorepo. It's mirrored with its full history through `git subtree split`. Issues with suggestions are preferred to PRs, because I can't merge PRs here directly.
 
-## Building on Apple platforms
-
-SwiftPM supplies the Swift API and the UniFFI header. The executable links
-`libuniffi_automerge.a`. On a Mac with Xcode and rustup, run the same checks
-as the mirror from this package root.
+To run the same checks as the mirror, use Xcode and rustup from the package root.
 
 ```sh
 rustup toolchain install 1.100.0 --profile minimal --component clippy,rustfmt
 scripts/ci/run.sh
 ```
 
-This checks Rust formatting, runs Clippy and the Rust unit tests, then runs the Swift tests.
+This checks Rust formatting, runs Clippy and the Rust unit tests, then runs the Swift tests and examples and checks the guides’ Swift code.
 For the Swift suite alone, run `scripts/ci/test.sh`. It builds the Mac library with Cargo and passes it to the Swift linker. Pass a Swift package directory to test a consumer instead.
-
-### Linking an Xcode app
-
-Add the Rust targets for the platforms you build for. macOS needs none.
-
-```sh
-# iOS
-rustup target add --toolchain 1.100.0 aarch64-apple-ios aarch64-apple-ios-sim
-# Mac Catalyst
-rustup target add --toolchain 1.100.0 aarch64-apple-ios-macabi
-# visionOS
-rustup target add --toolchain 1.100.0 aarch64-apple-visionos aarch64-apple-visionos-sim
-```
-
-1. Clone this repository at the tag you want, such as with `git clone --branch 0.13.0-thinki.1 https://github.com/duncan/automerge-swift`. Add the checkout as a local Swift package dependency in the package that uses Automerge. Add `.product(name: "Automerge", package: "automerge-swift")` to the consuming target.
-2. Drag `rust/uniffi_automerge.xcodeproj` into the app project. Keep the project in place.
-3. In the app target’s Build Phases, add **uniffi_automerge.a (static library)** to Target Dependencies and its **libuniffi_automerge.a** product to Link Binary With Libraries. Use the product reference so Xcode selects the library for the destination.
-4. Build for the destination you want. Debug builds use Cargo’s dev profile and Release builds use its release profile. The nested project targets macOS, iOS and visionOS 27.0.
 
 The generated project is checked in. After changing crate targets, install
 `cargo-xcode` 1.11.2 and run `scripts/generate-xcode.sh` to regenerate it with
 the Xcode 27 SDK settings. See [Contributing](CONTRIBUTING.md) for binding changes.
-
-## Using Automerge
-
-```swift
-import Automerge
-
-let document = Document()
-let colors = try document.change { edit in
-    try edit.makeList("colors", ["blue", "red"])
-}.result
-
-let other = document.snapshot.fork()
-try other.change { try $0.insert("green", at: 0, in: colors) }
-try document.change { try $0.remove(at: 0, from: colors) }
-
-try document.merge(other.snapshot)
-try document.snapshot.contents() // ["colors": ["green", "red"]]
-```
-
-Start with the [quickstart](Sources/Automerge/Automerge.docc/Quickstart.md), then see [changes and history](Sources/Automerge/Automerge.docc/ChangesAndHistory.md) and [sync](Sources/Automerge/Automerge.docc/Sync.md). The API differs from upstream’s, so the upstream documentation doesn’t apply.
-
-To store your own `Codable` types, add the `AutomergeCodable` product and see [its guide](Sources/AutomergeCodable/AutomergeCodable.docc/AutomergeCodable.md).

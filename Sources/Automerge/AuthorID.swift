@@ -8,7 +8,7 @@ import Foundation
 /// ```swift
 /// let document = try Document(data, author: AuthorID(uuid: person.id))
 /// for change in try document.snapshot.changes() {
-///     print(change.author, change.timestamp)
+///     print(change.author?.description ?? "unknown", change.timestamp?.description ?? "undated")
 /// }
 /// ```
 ///

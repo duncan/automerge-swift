@@ -1,38 +1,51 @@
 # ``Automerge``
 
-Store data that people can change on their own devices, at the same time, and merge without a server.
+Edit a shared document offline and merge changes when devices reconnect.
 
 ## Overview
 
-An Automerge document holds nested maps, lists, text and counters. Each copy of a document can change on its own. When copies merge, everyone's changes are kept, and every copy ends up the same. Documents don't depend on a network or a server: you save them as data, and send that data however you like.
-
-Three types do most of the work:
-
-- A ``Document`` is one copy of a document that you change. It isn't `Sendable`, so one actor owns it.
-- A ``Snapshot`` is one version of a document. It never changes, it's cheap to make, and any thread can read it.
-- A ``Transaction`` is the only way to edit. Its edits become one change, or none do.
+An Automerge document holds nested maps, lists, editable text and counters. Start with a shopping list containing Milk and Eggs. The laptop inserts Bread at the front while the phone removes the first item. The phone removed Milk, so Bread survives. Run `scripts/run-example Groceries` from the package root and follow <doc:Quickstart> to save and reopen the result.
 
 ```swift
-let document = Document()
-let colors = try document.change { edit in
-    try edit.makeList("colors", ["blue", "red"])
-}.result
+import Automerge
 
-let other = document.snapshot.fork()
-try other.change { try $0.insert("green", at: 0, in: colors) }
-try document.change { try $0.remove(at: 0, from: colors) }
+let phone = Document()
+let start = try phone.change { edit in
+    try edit.makeList("groceries", ["Milk", "Eggs"])
+}
+let groceries = start.result
+let original = phone.snapshot
 
-try document.merge(other.snapshot)
-try document.snapshot.contents()  // ["colors": ["green", "red"]]
+let laptop = original.fork()
+try laptop.change { try $0.insert("Bread", at: 0, in: groceries) }
+try phone.change { try $0.remove(at: 0, from: groceries) }
+
+try phone.merge(laptop.snapshot)
+try laptop.merge(phone.snapshot)
+print("Same history:", phone.heads == laptop.heads)  // true
+
+func items(in snapshot: Snapshot) throws -> [String] {
+    try snapshot.values(in: groceries).compactMap(\.stringValue)
+}
+
+print("Before:", try items(in: original))       // ["Milk", "Eggs"]
+print("After:", try items(in: phone.snapshot))  // ["Bread", "Eggs"]
 ```
 
-The core is written in [Rust](https://github.com/automerge/automerge), and documents have the same format in every Automerge library.
+- A ``Document`` is the mutable copy that one Swift actor owns. It isn’t `Sendable`.
+- A ``Transaction`` groups edits into a change. The closure above returns the list’s ID in `start.result`. The corresponding `start.event` describes what changed.
+- A ``Snapshot`` holds one immutable version. Pass it between actors or fork it to edit independently. See ``DocumentReader`` for reads shared by snapshots and transactions.
+
+Copies agree once they have the same changes. All those changes remain in the history. When two people set the same key concurrently, you see one value by default and can inspect the others. See <doc:ChangesAndHistory>.
+
+Use [AutomergeCodable](https://github.com/duncan/automerge-swift/blob/main/Sources/AutomergeCodable/AutomergeCodable.docc/AutomergeCodable.md) for your own Swift models. The [Rust core](https://github.com/automerge/automerge) uses the same document format across Automerge libraries.
 
 ## Topics
 
 ### Essentials
 
 - <doc:Quickstart>
+- <doc:EditingSafely>
 - ``Document``
 - ``Snapshot``
 - ``Transaction``
@@ -56,6 +69,7 @@ The core is written in [Rust](https://github.com/automerge/automerge), and docum
 
 ### Rich text
 
+- <doc:EditingText>
 - ``Span``
 - ``Mark``
 - ``MarkExpansion``

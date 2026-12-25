@@ -4,7 +4,8 @@ import Foundation
 /// The edits that will become one change to a document.
 ///
 /// Edit a document inside ``Document/change(message:at:_:)``, or keep a transaction open across calls with
-/// ``Document/begin()``. Reading a transaction shows its own edits. Nobody else sees them until it commits.
+/// ``Document/begin()``. Reading a transaction shows its own edits. Other readers see them only after commit.
+/// See ``DocumentReader`` for reads and <doc:EditingSafely> for rollback examples.
 ///
 /// An edit that throws changes nothing. To undo several edits when one of them fails, make them in ``attempt(_:)``.
 ///
@@ -166,8 +167,8 @@ extension Transaction {
     /// Keys that `fields` doesn't have are removed, and a counter gets the difference added to it. In lists, maps are
     /// matched by their `id` if they have one, and other elements by their whole value.
     ///
-    /// Give the records in a list that people edit together an `id`. Without one, a record that changed can't be told
-    /// from a new one, so an insertion nearby can put someone else's edit on the wrong record.
+    /// Give each shared record a unique, stable, non-null scalar `id`. Without one, a nearby insertion can put
+    /// someone else's edit on the wrong record.
     public mutating func update(_ map: MapID, to fields: [String: AutomergeValue]) throws(AutomergeError) {
         try matching { edit throws in try edit.match(map, fields, allowing: .anything) }
     }
@@ -259,8 +260,8 @@ extension Transaction {
     /// Maps are matched by their `id` if they have one, and other elements by their whole value. An element that moves is
     /// removed and inserted again, which loses the changes that others make to it at the same time.
     ///
-    /// Give the records in a list that people edit together an `id`. Without one, a record that changed can't be told
-    /// from a new one, so an insertion nearby can put someone else's edit on the wrong record.
+    /// Give each shared record a unique, stable, non-null scalar `id`. Without one, a nearby insertion can put
+    /// someone else's edit on the wrong record.
     public mutating func update(_ list: ListID, to values: [AutomergeValue]) throws(AutomergeError) {
         try matching { edit throws in try edit.match(list, values, allowing: .anything) }
     }
@@ -271,8 +272,8 @@ extension Transaction {
 extension Transaction {
     /// Replaces a range of text. An empty range inserts.
     ///
-    /// Throws ``AutomergeError/insideCharacter`` if the range starts or ends inside a character, as it can in UTF-8 and
-    /// UTF-16.
+    /// Throws ``AutomergeError/insideCharacter`` if either end splits a stored element. A single element can span
+    /// several positions, even at scalar offsets. See <doc:EditingText>.
     public mutating func replace(
         _ range: Range<Int>, with string: String, in text: TextID
     ) throws(AutomergeError) {
@@ -307,6 +308,8 @@ extension Transaction {
     /// Makes the text, its marks and its block markers match, changing only what differs.
     ///
     /// - Parameters:
+    ///   - text: The text object to edit.
+    ///   - spans: The desired runs of text, marks and block markers in order.
     ///   - expand: Whether new marks grow to cover text inserted at their edges.
     ///   - expandByMark: The same for marks with these names, instead of `expand`.
     public mutating func update(

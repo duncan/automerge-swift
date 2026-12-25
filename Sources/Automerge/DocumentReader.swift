@@ -223,7 +223,10 @@ extension DocumentReader where Self: ~Copyable {
     /// At or past the end, this gives ``Cursor/end``, which stays at the end as the object grows. It doesn't throw. At 0,
     /// it stays with the first element. For the start whatever is inserted there, use ``Cursor/start``.
     ///
-    /// - Parameter bias: Where the cursor goes if its element is deleted: to the element before or after it.
+    /// - Parameters:
+    ///   - index: A list index or a text offset in the document’s ``TextEncoding``.
+    ///   - object: The list or text in which to track the position.
+    ///   - bias: Which neighbor the cursor follows if its element is deleted.
     public func cursor<Kind: SequenceObject>(
         at index: Int, in object: ObjectID<Kind>, bias: CursorBias = .after
     ) throws(AutomergeError) -> Cursor {
@@ -249,7 +252,7 @@ extension DocumentReader where Self: ~Copyable {
 
     /// The IDs of the elements in a range, which is cut to the object's length.
     ///
-    /// Each Unicode scalar and block marker in text is an element, however many positions it takes up. See ``ElementID``.
+    /// One text element can span several positions. See ``ElementID`` and <doc:EditingText>.
     public func elementIDs<Kind: SequenceObject>(
         _ range: Range<Int>, in object: ObjectID<Kind>
     ) throws(AutomergeError) -> [ElementID] {

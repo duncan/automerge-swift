@@ -1,28 +1,21 @@
 import enum AutomergeUniffi.TextEncoding
 import Foundation
 
-/// An enumeration representing different types of text encoding.
+/// The units that positions and ranges in text count. See <doc:EditingText>.
 ///
-/// Text encodings determine how text is processed across Automerge APIs.
+/// Choose the same encoding when reopening a document. The file doesn’t record this setting.
 public enum TextEncoding: Hashable, Sendable {
-    /// Text encoding using Grapheme Cluster.
-    /// Grapheme clusters represent user-perceived characters, which may consist of multiple Unicode scalars.
-    /// For example:
-    /// - "é" (a Latin small letter "e" followed by a combining acute accent) is a single grapheme cluster.
-    /// - Emoji with modifiers, like "👨‍👩‍👧‍👦" (family emoji), are grapheme clusters combining multiple scalars.
+    /// Counts grapheme clusters when writing text. A cluster such as 👍🏽 can contain several scalars.
+    /// Existing elements retain their boundaries when you open a document from another writer.
     case graphemeCluster
 
-    /// Text encoding using Unicode scalar values.
-    /// Unicode scalars are the fundamental building blocks of Unicode text, but they are not directly stored as-is.
-    /// Instead, they are encoded into binary formats like UTF-8 or UTF-16 for persistence.
+    /// Counts Unicode scalars, as in `string.unicodeScalars.count`. This is the default.
     case unicodeScalar
 
-    /// Text encoding using UTF-8.
-    /// A variable-width encoding representing characters in 1–4 bytes.
+    /// Counts bytes, as in `string.utf8.count`.
     case utf8
 
-    /// Text encoding using UTF-16.
-    /// A variable-width encoding using one or two 16-bit code units.
+    /// Counts UTF-16 code units, as in `string.utf16.count` and `NSString.length`.
     case utf16
 }
 

@@ -1,12 +1,14 @@
 # Automerge for Swift
 
+This fork of [automerge/automerge-swift](https://github.com/automerge/automerge-swift) introduces a new Swift API. For the stable API, use [`0.13.0-thinki.1` and its README](https://github.com/duncan/automerge-swift/blob/0.13.0-thinki.1/README.md).
+
 [Automerge](https://automerge.org) lets two devices edit the same data offline. Start with a shopping list containing Milk and Eggs. On your phone, remove Milk. On your laptop, put Bread at the front. Both edits use position zero. When you exchange changes, the list contains Bread and Eggs. The phone removed the item it saw, so the new Bread survives.
 
 Your app chooses where to save the document and how to send changes between devices. Try both devices in one Swift program.
 
 ## Run your first example
 
-Use the checkout containing this README and [Groceries.swift](Snippets/Groceries.swift). The examples need the new `Document.change` API. The older [`0.13.0-thinki.1` release](https://github.com/duncan/automerge-swift/blob/0.13.0-thinki.1/README.md) has its own instructions and an incompatible API.
+Use the checkout containing this README and [Groceries.swift](Snippets/Groceries.swift). These examples require the new API and won’t compile with `0.13.0-thinki.1`.
 
 On a Mac with Xcode 27 selected and [rustup](https://rustup.rs) installed, run these commands from the directory containing [Package.swift](Package.swift).
 
@@ -68,9 +70,9 @@ For a text editor, see [text positions, formatting and cursors](Sources/Automerg
 
 SwiftPM supplies the Swift API and the UniFFI header. **The final executable also needs the Rust library** `libuniffi_automerge.a`. Adding the Swift package alone leaves the linker missing the Rust functions.
 
-### A macOS command-line tool
+### Try your own code
 
-To try your own code, put it in `Snippets/MyExample.swift` alongside the four examples. Import `Automerge` and use top-level Swift statements. From the package root, run
+On a Mac, put your code in `Snippets/MyExample.swift` alongside the four examples. Import `Automerge` and use top-level Swift statements. From the package root, run
 
 ```sh
 cargo +1.100.0 build --locked --lib --manifest-path rust/Cargo.toml --target-dir rust/target
@@ -103,7 +105,7 @@ In either case, link the Rust library in the app project.
 
 ## About this fork
 
-This is a fork of [automerge/automerge-swift](https://github.com/automerge/automerge-swift), the Swift library for [Automerge](https://automerge.org). It's based on the work of upstream's authors and contributors, and has the same MIT license. I check it with [automerge-evals](https://github.com/duncan/automerge-evals), which runs the same scenarios against the Rust, JavaScript and Swift versions of Automerge and has each read documents the others wrote.
+This fork builds on the work of upstream’s authors and contributors and retains their MIT license. I check it with [automerge-evals](https://github.com/duncan/automerge-evals), which runs the same scenarios against the Rust, JavaScript and Swift versions of Automerge and has each read documents the others wrote.
 
 Upstream is mostly quiet: its last release was 0.7.2, in December 2025. I ([@duncan](https://github.com/duncan)) am building an app on Automerge and need to keep moving, so I'm developing it here. The fork is on Automerge core 0.13.0 and adds rich text, authors, conflict details, change inspection, cursor exchange and rollback to the Swift API.
 

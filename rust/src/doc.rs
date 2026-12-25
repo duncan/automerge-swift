@@ -1,5 +1,5 @@
 use std::cmp::Ordering;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, RwLock, RwLockWriteGuard};
 
 use automerge::{self as am, sync::SyncDoc, CursorPosition};
@@ -11,7 +11,7 @@ use crate::cursor::MoveCursor;
 use crate::element_id::ElementId;
 use crate::mark::{ExpandMark, KeyValue, Mark};
 use crate::patches::Patch;
-use crate::span::{hydrated_map, map_into_hydrate, HydratedValue, Span};
+use crate::span::{hydrated_map, map_into_hydrate, HydratedField, HydratedValue, Span};
 use crate::text_encoding::TextEncoding;
 
 use crate::{
@@ -27,6 +27,8 @@ pub enum DocError {
     UnknownObject,
     #[error("Index {0} is out of bounds")]
     InvalidIndex(u64),
+    #[error("Index {0} is inside a character")]
+    InsideCharacter(u64),
     #[error("The cursor doesn't belong to this object")]
     InvalidCursor,
     #[error("The value isn't a counter")]
@@ -324,6 +326,7 @@ impl Doc {
     pub fn values(&self, obj: ObjId) -> Result<Vec<Value>, DocError> {
         let doc = crate::lock::read(&self.0);
         let obj = am::ObjId::from(obj);
+        assert_list(&*doc, &obj)?;
         Ok(doc.values(&obj).map(Value::from).collect::<Vec<_>>())
     }
 
@@ -334,6 +337,7 @@ impl Doc {
             .into_iter()
             .map(am::ChangeHash::from)
             .collect::<Vec<_>>();
+        assert_list(&*doc, &obj)?;
         Ok(doc
             .values_at(&obj, &heads)
             .map(Value::from)
@@ -513,6 +517,10 @@ impl Doc {
         let obj = am::ObjId::from(obj);
         let mut doc = crate::lock::write(&self.0);
         assert_text(&*doc, &obj)?;
+        assert_boundary(&doc, &obj, start)?;
+        if delete > 0 {
+            assert_boundary(&doc, &obj, start.saturating_add(delete.unsigned_abs()))?;
+        }
         doc.splice_text(
             &obj,
             to_index(start),
@@ -567,6 +575,8 @@ impl Doc {
         if let Some(out_of_bounds) = [start, end].into_iter().find(|&index| index > length) {
             return Err(am::AutomergeError::InvalidIndex(to_index(out_of_bounds)).into());
         }
+        assert_boundary(&doc, &obj, start)?;
+        assert_boundary(&doc, &obj, end)?;
         let mark = am::marks::Mark::new(name, value, to_index(start), to_index(end));
         doc.mark(obj, mark, expand.into())?;
         Ok(())
@@ -588,13 +598,15 @@ impl Doc {
         if let Some(out_of_bounds) = [start, end].into_iter().find(|&index| index > length) {
             return Err(am::AutomergeError::InvalidIndex(to_index(out_of_bounds)).into());
         }
+        assert_boundary(&doc, &obj, start)?;
+        assert_boundary(&doc, &obj, end)?;
         doc.unmark(obj, &name, to_index(start), to_index(end), expand.into())?;
         Ok(())
     }
 
     pub fn marks(&self, obj: ObjId) -> Result<Vec<Mark>, DocError> {
         let obj = am::ObjId::from(obj);
-        let doc = crate::lock::write(&self.0);
+        let doc = crate::lock::read(&self.0);
         assert_text(&*doc, &obj)?;
         Ok(doc
             .marks(obj)?
@@ -628,7 +640,7 @@ impl Doc {
 
     pub fn marks_at(&self, obj: ObjId, heads: Vec<ChangeHash>) -> Result<Vec<Mark>, DocError> {
         let obj = am::ObjId::from(obj);
-        let doc = crate::lock::write(&self.0);
+        let doc = crate::lock::read(&self.0);
         assert_text(&*doc, &obj)?;
         let heads = heads
             .into_iter()
@@ -645,13 +657,14 @@ impl Doc {
         &self,
         obj: ObjId,
         index: u64,
-        block: HashMap<String, HydratedValue>,
+        block: Vec<HydratedField>,
     ) -> Result<ObjId, DocError> {
         let mut doc = crate::lock::write(&self.0);
         let obj = am::ObjId::from(obj);
         assert_text(&*doc, &obj)?;
         let block = map_into_hydrate(block, doc.text_encoding());
-        let id = doc.split_block(obj, index as usize)?;
+        assert_boundary(&doc, &obj, index)?;
+        let id = doc.split_block(obj, to_index(index))?;
         doc.update_object(&id, &block).map_err(DocError::from)?;
         Ok(id.into())
     }
@@ -661,7 +674,7 @@ impl Doc {
         let obj = am::ObjId::from(obj);
         assert_text(&*doc, &obj)?;
         assert_block(&*doc, &obj, index)?;
-        doc.join_block(obj, index as usize)?;
+        doc.join_block(obj, to_index(index))?;
         Ok(())
     }
 
@@ -669,14 +682,14 @@ impl Doc {
         &self,
         obj: ObjId,
         index: u64,
-        block: HashMap<String, HydratedValue>,
+        block: Vec<HydratedField>,
     ) -> Result<ObjId, DocError> {
         let mut doc = crate::lock::write(&self.0);
         let obj = am::ObjId::from(obj);
         assert_text(&*doc, &obj)?;
         assert_block(&*doc, &obj, index)?;
         let block = map_into_hydrate(block, doc.text_encoding());
-        let id = doc.replace_block(obj, index as usize)?;
+        let id = doc.replace_block(obj, to_index(index))?;
         doc.update_object(&id, &block).map_err(DocError::from)?;
         Ok(id.into())
     }
@@ -708,7 +721,7 @@ impl Doc {
         &self,
         obj: ObjId,
         index: u64,
-    ) -> Result<Option<HashMap<String, HydratedValue>>, DocError> {
+    ) -> Result<Option<Vec<HydratedField>>, DocError> {
         let doc = crate::lock::read(&self.0);
         let obj = am::ObjId::from(obj);
         assert_text(&*doc, &obj)?;
@@ -720,7 +733,7 @@ impl Doc {
         obj: ObjId,
         index: u64,
         heads: Vec<ChangeHash>,
-    ) -> Result<Option<HashMap<String, HydratedValue>>, DocError> {
+    ) -> Result<Option<Vec<HydratedField>>, DocError> {
         let doc = crate::lock::read(&self.0);
         let obj = am::ObjId::from(obj);
         assert_text(&*doc, &obj)?;
@@ -806,8 +819,14 @@ impl Doc {
         crate::lock::write(&self.0).rollback() as u64
     }
 
+    /// Saves the version at `heads`.
     pub fn save(&self, heads: Vec<ChangeHash>) -> Result<Vec<u8>, DocError> {
         self.at(heads, |doc| Ok(doc.save()))
+    }
+
+    /// Saves the latest version, and the changes that wait for others to arrive.
+    pub fn save_all(&self) -> Vec<u8> {
+        self.committed(|doc| doc.save())
     }
 
     pub fn load_with_text_encoding(
@@ -867,10 +886,13 @@ impl Doc {
         Ok(())
     }
 
-    pub fn fork(&self, heads: Vec<ChangeHash>) -> Result<Arc<Self>, DocError> {
+    pub fn fork(
+        &self,
+        heads: Vec<ChangeHash>,
+        author: Option<Vec<u8>>,
+    ) -> Result<Arc<Self>, DocError> {
         let copy = self.at(heads, |doc| Ok(Self::from(doc.fork())))?;
-        // The core's `fork_at`, unlike `fork`, doesn't carry the author over.
-        copy.set_author(self.author());
+        copy.set_author(author);
         Ok(Arc::new(copy))
     }
 
@@ -904,7 +926,8 @@ impl Doc {
         let copy = self.committed(|doc| {
             let mut current = doc.get_heads();
             current.sort_unstable();
-            if current == heads {
+            // The core saves and forks changes that wait for others too, but they aren't in this version.
+            if current == heads && doc.get_missing_deps(&[]).is_empty() {
                 Ok(f(doc))
             } else {
                 Err((doc.clone(), f))
@@ -1017,22 +1040,6 @@ impl Doc {
         put_value(&mut doc, &obj, to_index(index).into(), value, insert)
     }
 
-    /// Makes an object's contents match `value`, changing only what differs.
-    pub fn update_object(&self, obj: ObjId, value: HydratedValue) -> Result<(), DocError> {
-        let obj = am::ObjId::from(obj);
-        let mut doc = crate::lock::write(&self.0);
-        let value = value.into_hydrate(doc.text_encoding());
-        Ok(doc.update_object(&obj, &value)?)
-    }
-
-    /// The hashes of the changes that `heads` covers, oldest first.
-    pub fn changes(&self, heads: Vec<ChangeHash>) -> Result<Vec<ChangeHash>, DocError> {
-        self.at(heads, |doc| {
-            let changes = doc.get_changes(&[]);
-            Ok(changes.into_iter().map(|h| h.hash().into()).collect())
-        })
-    }
-
     pub fn difference(&self, before: Vec<ChangeHash>, after: Vec<ChangeHash>) -> Vec<Patch> {
         let lhs = before
             .into_iter()
@@ -1044,7 +1051,7 @@ impl Doc {
             .collect::<Vec<_>>();
         self.committed(|doc| {
             let patches = doc.diff(&lhs, &rhs);
-            patches.into_iter().map(Patch::from).collect()
+            patches.into_iter().flat_map(Patch::from_core).collect()
         })
     }
 
@@ -1060,7 +1067,7 @@ impl Doc {
         let after: Vec<_> = after.into_iter().map(am::ChangeHash::from).collect();
         self.committed(|doc| {
             let patches = doc.diff_obj(&obj, &before, &after, recursive)?;
-            Ok(patches.into_iter().map(Patch::from).collect())
+            Ok(patches.into_iter().flat_map(Patch::from_core).collect())
         })
     }
 
@@ -1074,7 +1081,7 @@ impl Doc {
     }
 
     pub fn change_by_hash(&self, hash: ChangeHash) -> Option<Change> {
-        let doc = crate::lock::write(&self.0);
+        let doc = crate::lock::read(&self.0);
         doc.get_change_by_hash(&am::ChangeHash::from(hash))
             .map(|m| Change::from(m.clone()))
     }
@@ -1084,14 +1091,16 @@ impl Doc {
         &self,
         since: Vec<ChangeHash>,
         heads: Vec<ChangeHash>,
-    ) -> Result<Vec<ChangeMetadata>, DocError> {
+    ) -> Vec<ChangeMetadata> {
         let since: Vec<_> = since.into_iter().map(am::ChangeHash::from).collect();
-        self.at(heads, |doc| {
-            Ok(doc
-                .get_changes_meta(&since)
+        let heads: Vec<_> = heads.into_iter().map(am::ChangeHash::from).collect();
+        self.committed(|doc| {
+            let later = changes_after(doc, &heads);
+            doc.get_changes_meta(&since)
                 .into_iter()
+                .filter(|change| !later.contains(&change.hash))
                 .map(ChangeMetadata::from)
-                .collect())
+                .collect()
         })
     }
 
@@ -1100,7 +1109,7 @@ impl Doc {
             .into_iter()
             .map(am::ChangeHash::from)
             .collect::<Vec<_>>();
-        let doc = crate::lock::write(&self.0);
+        let doc = crate::lock::read(&self.0);
         doc.get_missing_deps(&heads)
             .into_iter()
             .map(ChangeHash::from)
@@ -1128,18 +1137,18 @@ impl Doc {
     }
 
     /// Encodes the changes that `heads` covers and `since` doesn't.
-    pub fn encode_changes(
-        &self,
-        since: Vec<ChangeHash>,
-        heads: Vec<ChangeHash>,
-    ) -> Result<Vec<u8>, DocError> {
+    pub fn encode_changes(&self, since: Vec<ChangeHash>, heads: Vec<ChangeHash>) -> Vec<u8> {
         let since: Vec<_> = since.into_iter().map(am::ChangeHash::from).collect();
-        self.at(heads, |doc| {
+        let heads: Vec<_> = heads.into_iter().map(am::ChangeHash::from).collect();
+        self.committed(|doc| {
+            let later = changes_after(doc, &heads);
             let mut result = Vec::new();
             for change in doc.get_changes(&since) {
-                result.extend(change.clone().bytes().as_ref());
+                if !later.contains(&change.hash()) {
+                    result.extend(change.clone().bytes().as_ref());
+                }
             }
-            Ok(result)
+            result
         })
     }
 
@@ -1149,6 +1158,14 @@ impl Doc {
         doc.load_incremental(&changes)?;
         Ok(())
     }
+}
+
+/// The changes that the version at `heads` doesn't have.
+fn changes_after(doc: &mut am::AutoCommit, heads: &[am::ChangeHash]) -> HashSet<am::ChangeHash> {
+    doc.get_changes_meta(heads)
+        .iter()
+        .map(|change| change.hash)
+        .collect()
 }
 
 fn put_value(
@@ -1208,9 +1225,28 @@ fn assert_text<R: am::ReadDoc>(doc: &R, obj: &am::ObjId) -> Result<(), DocError>
 /// Checks that the element at `index` in a text object is a block marker. The core's `join_block`
 /// deletes whatever element is at the index, so without this check it would delete a character.
 fn assert_block<R: am::ReadDoc>(doc: &R, text: &am::ObjId, index: u64) -> Result<(), DocError> {
-    match doc.get(text, index as usize)? {
+    match doc.get(text, to_index(index))? {
         Some((am::Value::Object(am::ObjType::Map), _)) => Ok(()),
-        _ => Err(DocError::WrongObjectType),
+        Some(_) => Err(DocError::WrongObjectType),
+        None => Err(DocError::InvalidIndex(index)),
+    }
+}
+
+/// Checks that `index` isn't inside a character that takes more than one unit in the text encoding. The core edits
+/// from the next character instead, which would change text outside the range that was asked for.
+fn assert_boundary(doc: &am::AutoCommit, text: &am::ObjId, index: u64) -> Result<(), DocError> {
+    if doc.text_encoding() == am::TextEncoding::UnicodeCodePoint
+        || index == 0
+        || index >= doc.length(text) as u64
+    {
+        return Ok(());
+    }
+    // A cursor points at the element covering a position, so its position is that element's start.
+    let cursor = doc.get_cursor(text, to_index(index), None)?;
+    if doc.get_cursor_position(text, &cursor, None)? as u64 == index {
+        Ok(())
+    } else {
+        Err(DocError::InsideCharacter(index))
     }
 }
 
@@ -1219,10 +1255,10 @@ fn block_value<R: am::ReadDoc>(
     text: &am::ObjId,
     index: u64,
     heads: Option<&[am::ChangeHash]>,
-) -> Result<Option<HashMap<String, HydratedValue>>, DocError> {
+) -> Result<Option<Vec<HydratedField>>, DocError> {
     let element = match heads {
-        Some(heads) => doc.get_at(text, index as usize, heads)?,
-        None => doc.get(text, index as usize)?,
+        Some(heads) => doc.get_at(text, to_index(index), heads)?,
+        None => doc.get(text, to_index(index))?,
     };
     let Some((am::Value::Object(am::ObjType::Map), id)) = element else {
         return Ok(None);
@@ -1237,7 +1273,7 @@ impl From<am::error::UpdateObjectError> for DocError {
     fn from(value: am::error::UpdateObjectError) -> Self {
         match value {
             am::error::UpdateObjectError::ChangeType => DocError::WrongObjectType,
-            am::error::UpdateObjectError::Automerge(e) => DocError::Internal(e),
+            am::error::UpdateObjectError::Automerge(e) => e.into(),
         }
     }
 }

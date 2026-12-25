@@ -25,7 +25,8 @@ public struct Patch: Hashable, Sendable {
         /// Elements of a list, or part of a text, are gone.
         case removeRange(Range<Int>)
         case increment(Prop, by: Int64)
-        /// The value at a key or element now has others that conflict with it.
+        /// The value at a key or element now has others that conflict with it. If the value is new too, this follows the
+        /// patch that sets or inserts it.
         case conflict(Prop)
         /// Marks changed. A null value means that the mark is gone from the range.
         case mark([Mark])

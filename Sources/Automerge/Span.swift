@@ -5,10 +5,10 @@ public enum Span: Hashable, Sendable {
     case text(String, marks: [String: ScalarValue] = [:])
     case block([String: AutomergeValue])
 
-    init(ffi: AutomergeUniffi.Span) {
+    init(ffi: AutomergeUniffi.Span) throws(AutomergeError) {
         switch ffi {
         case let .text(text, marks): self = .text(text, marks: marks.mapValues { .fromFfi(value: $0) })
-        case let .block(value): self = .block(value.mapValues(AutomergeValue.init(ffi:)))
+        case let .block(value): self = try .block(fields(ffi: value))
         }
     }
 

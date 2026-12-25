@@ -83,13 +83,19 @@ public final class Document {
     // MARK: Reading
 
     /// The last committed version. Taking a snapshot is cheap.
-    public var snapshot: Snapshot { Snapshot(core: core, heads: heads) }
+    public var snapshot: Snapshot { Snapshot(core: core, heads: heads, author: author) }
 
     /// An earlier version.
     public func snapshot(at heads: Heads) throws(AutomergeError) -> Snapshot {
         guard let latest = core.latest(hashes: heads.ffi) else { throw .unknownHeads }
-        return Snapshot(core: core, heads: Heads(ffi: latest))
+        return Snapshot(core: core, heads: Heads(ffi: latest), author: author)
     }
+
+    /// The whole document as data, with the changes that are waiting for others to arrive.
+    ///
+    /// ``Snapshot/save()`` leaves those out. Use this one to store the copy that you sync. ``changes()`` doesn't report a
+    /// change that has to wait, so if ``missingChanges(for:)`` isn't empty after you apply changes, save again.
+    public func save() -> Data { Data(core.saveAll()) }
 
     /// The units that positions in text count in.
     public var textEncoding: TextEncoding { core.textEncoding().textEncoding }
@@ -110,7 +116,7 @@ public final class Document {
         _ edits: (inout Transaction) throws(Failure) -> Result
     ) throws(Failure) -> Committed<Result> {
         var transaction = begin()
-        let result = try edits(&transaction)
+        let result = try transaction.lend(edits)
         return Committed(result: result, change: transaction.commit(message: message, at: date))
     }
 
@@ -128,12 +134,12 @@ public final class Document {
         isEditing = false
         let before = heads
         heads = Heads(ffi: core.heads())
-        let change = DocumentChange(core: core, before: before, after: heads, origin: origin)
+        let change = DocumentChange(core: core, author: author, before: before, after: heads, origin: origin)
         if !change.isEmpty { observers.send(change) }
         return change
     }
 
-    private func requireNoTransaction(_ function: StaticString = #function) {
+    package func requireNoTransaction(_ function: StaticString = #function) {
         precondition(!isEditing, "\(function) needs the document's open transaction to end first")
     }
 
@@ -276,6 +282,7 @@ public struct DocumentChange: Sendable {
     }
 
     let core: Doc
+    let author: AuthorID?
     public let before: Heads
     public let after: Heads
     public let origin: Origin
@@ -284,7 +291,7 @@ public struct DocumentChange: Sendable {
     public var isEmpty: Bool { before == after }
 
     /// The document after the change.
-    public var snapshot: Snapshot { Snapshot(core: core, heads: after) }
+    public var snapshot: Snapshot { Snapshot(core: core, heads: after, author: author) }
 
     /// The steps from the version before to the one after. This compares the versions each time you call it.
     public func patches() -> [Patch] {

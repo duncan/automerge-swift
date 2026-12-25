@@ -9,18 +9,17 @@ use crate::ScalarValue;
 /// Mirrors `automerge::hydrate::Value`. Text is carried as its string; marks within nested text are not
 /// represented.
 pub enum HydratedValue {
-    Scalar {
-        value: ScalarValue,
-    },
-    Map {
-        value: HashMap<String, HydratedValue>,
-    },
-    List {
-        value: Vec<HydratedValue>,
-    },
-    Text {
-        value: String,
-    },
+    Scalar { value: ScalarValue },
+    Map { value: Vec<HydratedField> },
+    List { value: Vec<HydratedValue> },
+    Text { value: String },
+}
+
+/// A key and its value. Maps cross to Swift as lists of these, because two keys that differ here can be equal in a Swift
+/// dictionary, which compares strings by canonical equivalence.
+pub struct HydratedField {
+    pub key: String,
+    pub value: HydratedValue,
 }
 
 /// A run of text with the marks active over it, or a block marker, from a text object.
@@ -32,7 +31,7 @@ pub enum Span {
         marks: HashMap<String, ScalarValue>,
     },
     Block {
-        value: HashMap<String, HydratedValue>,
+        value: Vec<HydratedField>,
     },
 }
 
@@ -51,9 +50,12 @@ impl<'a> From<&'a am::hydrate::Value> for HydratedValue {
     }
 }
 
-pub(crate) fn hydrated_map(map: &am::hydrate::Map) -> HashMap<String, HydratedValue> {
+pub(crate) fn hydrated_map(map: &am::hydrate::Map) -> Vec<HydratedField> {
     map.iter()
-        .map(|(key, item)| (key.clone(), (&item.value).into()))
+        .map(|(key, item)| HydratedField {
+            key: key.clone(),
+            value: (&item.value).into(),
+        })
         .collect()
 }
 
@@ -98,7 +100,7 @@ impl Span {
             Span::Block { value } => am::iter::Span::Block(
                 value
                     .into_iter()
-                    .map(|(key, value)| (key, value.into_hydrate(encoding)))
+                    .map(|field| (field.key, field.value.into_hydrate(encoding)))
                     .collect::<HashMap<_, _>>()
                     .into(),
             ),
@@ -127,12 +129,12 @@ impl HydratedValue {
 }
 
 pub(crate) fn map_into_hydrate(
-    map: HashMap<String, HydratedValue>,
+    map: Vec<HydratedField>,
     encoding: am::TextEncoding,
 ) -> am::hydrate::Value {
     am::hydrate::Value::Map(
         map.into_iter()
-            .map(|(key, value)| (key, value.into_hydrate(encoding)))
+            .map(|field| (field.key, field.value.into_hydrate(encoding)))
             .collect::<HashMap<_, _>>()
             .into(),
     )

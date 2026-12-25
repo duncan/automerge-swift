@@ -17,21 +17,24 @@ public struct Snapshot: DocumentReader, Sendable {
     let core: Doc
     /// The version this reads.
     public let heads: Heads
+    /// Who was making changes in the document when this was taken.
+    let author: AuthorID?
 
-    public var _source: ReaderSource { ReaderSource(core: core, heads: heads.ffi) }
+    @_spi(AutomergeInternals) public var _source: ReaderSource { ReaderSource(core: core, heads: heads.ffi) }
 
     /// The units that positions in text count in. ``save()`` doesn't store it.
     public var textEncoding: TextEncoding { core.textEncoding().textEncoding }
 
     // MARK: Copies
 
-    /// Makes a document with the same history up to this version, and its own actor.
+    /// Makes a document with the same history up to this version, and its own actor. Its author is the one that the
+    /// document had when you took the snapshot.
     public func fork() -> Document {
         // The document has this version, so its heads are valid.
-        try! Document(core: core.fork(heads: heads.ffi))
+        try! Document(core: core.fork(heads: heads.ffi, author: author.map { [UInt8]($0.data) }))
     }
 
-    /// The whole document as data, for ``Document/init(_:textEncoding:author:allowingMissingChanges:)``.
+    /// This version and its history as data, for ``Document/init(_:textEncoding:author:allowingMissingChanges:)``.
     public func save() -> Data {
         try! Data(core.save(heads: heads.ffi))
     }
@@ -46,23 +49,23 @@ public struct Snapshot: DocumentReader, Sendable {
     /// An earlier version of the same document.
     public func snapshot(at heads: Heads) throws(AutomergeError) -> Snapshot {
         guard contains(heads), let latest = core.latest(hashes: heads.ffi) else { throw .unknownHeads }
-        return Snapshot(core: core, heads: Heads(ffi: latest))
+        return Snapshot(core: core, heads: Heads(ffi: latest), author: author)
     }
 
-    /// The changes in this version that aren't in an earlier one, oldest first.
+    /// The changes in this version that aren't in another one, oldest first.
     ///
     /// Each names its author, so this gives everyone who had made a change by this version:
     ///
     /// ```swift
     /// let authors = Set(try snapshot.changes().compactMap(\.author))
     /// ```
-    public func changes(since earlier: Heads = .empty) throws(AutomergeError) -> [ChangeMetadata] {
-        try engine { try core.changesMetadata(since: known(earlier), heads: heads.ffi) }.map(ChangeMetadata.init)
+    public func changes(since other: Heads = .empty) throws(AutomergeError) -> [ChangeMetadata] {
+        try core.changesMetadata(since: known(other), heads: heads.ffi).map(ChangeMetadata.init)
     }
 
-    /// The changes in this version that aren't in an earlier one, as data for ``Document/apply(_:)``.
-    public func encodedChanges(since earlier: Heads = .empty) throws(AutomergeError) -> Data {
-        try Data(engine { try core.encodeChanges(since: known(earlier), heads: heads.ffi) })
+    /// The changes in this version that aren't in another one, as data for ``Document/apply(_:)``.
+    public func encodedChanges(since other: Heads = .empty) throws(AutomergeError) -> Data {
+        try Data(core.encodeChanges(since: known(other), heads: heads.ffi))
     }
 
     /// The steps from another version to this one. The other version can be later.

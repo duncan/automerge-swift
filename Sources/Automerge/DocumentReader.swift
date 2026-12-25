@@ -16,13 +16,21 @@ import Foundation
 ///
 /// Reading throws ``AutomergeError/unknownObject`` if the object isn't in the document. A snapshot reads an
 /// object that was made after it as empty. Positions in text count in the document's ``TextEncoding``.
+///
+/// Only ``Snapshot`` and ``Transaction`` can conform.
 public protocol DocumentReader: ~Copyable {
-    /// What the package reads from. Only ``Snapshot`` and ``Transaction`` can conform.
-    var _source: ReaderSource { get }
+    /// Hidden from clients, because a copy of a transaction's source could read its edits after it's gone.
+    @_spi(AutomergeInternals) var _source: ReaderSource { get }
+}
+
+extension DocumentReader where Self: ~Copyable {
+    @_spi(AutomergeInternals) public var _source: ReaderSource {
+        fatalError("Only Snapshot and Transaction can conform to DocumentReader")
+    }
 }
 
 /// What a ``DocumentReader`` reads from.
-public struct ReaderSource: Sendable {
+@_spi(AutomergeInternals) public struct ReaderSource {
     let core: Doc
     /// The version to read, or `nil` for the current one with its open transaction.
     let heads: [[UInt8]]?
@@ -100,7 +108,13 @@ extension DocumentReader where Self: ~Copyable {
 
     // MARK: Whole values
 
-    /// The map with everything in it.
+    /// The map with everything in it, as plain values.
+    ///
+    /// Text comes without its marks, and a block marker in it as the object replacement character, `U+FFFC`. To copy
+    /// rich text, use ``spans(in:)`` and ``Transaction/update(_:to:expand:expandByMark:)``. To copy a document with its
+    /// history, use ``Snapshot/fork()``.
+    ///
+    /// Throws ``AutomergeError/equivalentKeys(_:)`` if a map has two keys that a Swift dictionary can't tell apart.
     public func contents(of map: MapID = .root) throws(AutomergeError) -> [String: AutomergeValue] {
         guard case let .map(fields) = try tree(map.bytes) else { throw .wrongObjectType }
         return fields
@@ -130,17 +144,17 @@ extension DocumentReader where Self: ~Copyable {
     // MARK: Any object
 
     /// The number of keys in the map.
-    public func count(of map: MapID) throws(AutomergeError) -> Int { try length(map.bytes) }
+    public func count(of map: MapID = .root) throws(AutomergeError) -> Int { try length(map.bytes, .map) }
 
     /// The number of elements in the list, or the length of the text in the document's ``TextEncoding``.
     public func count<Kind: SequenceObject>(of object: ObjectID<Kind>) throws(AutomergeError) -> Int {
-        try length(object.bytes)
+        try length(object.bytes, Kind.self == TextObject.self ? .text : .list)
     }
 
-    private func length(_ object: [UInt8]) throws(AutomergeError) -> Int {
+    private func length(_ object: [UInt8], _ kind: ObjType) throws(AutomergeError) -> Int {
         let (core, heads) = (_source.core, _source.heads)
         // The engine gives an unknown object no length instead of an error.
-        _ = try engine { try core.objectType(obj: object) }
+        guard try engine({ try core.objectType(obj: object) }) == kind else { throw .wrongObjectType }
         return Int(heads.map { core.lengthAt(obj: object, heads: $0) } ?? core.length(obj: object))
     }
 
@@ -193,7 +207,7 @@ extension DocumentReader where Self: ~Copyable {
         return try engine {
             if let heads { return try core.getBlockAt(obj: text.bytes, index: index, heads: heads) }
             return try core.getBlock(obj: text.bytes, index: index)
-        }?.mapValues(AutomergeValue.init(ffi:))
+        }.map(fields(ffi:))
     }
 
     // MARK: Positions that survive edits
@@ -228,7 +242,7 @@ extension DocumentReader where Self: ~Copyable {
 
     /// The IDs of the elements in a range, which is cut to the object's length.
     ///
-    /// Each Unicode scalar and block marker in text is an element.
+    /// Each Unicode scalar and block marker in text is an element, however many positions it takes up. See ``ElementID``.
     public func elementIDs<Kind: SequenceObject>(
         _ range: Range<Int>, in object: ObjectID<Kind>
     ) throws(AutomergeError) -> [ElementID] {

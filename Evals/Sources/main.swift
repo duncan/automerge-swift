@@ -107,7 +107,7 @@ struct Adapter {
             return try answer(r, doc.merge(other.snapshot))
         case "save":
             saved[name] = doc.heads
-            return doc.snapshot.save().hex
+            return doc.save().hex
         case "saveIncremental":
             let new = try doc.snapshot.encodedChanges(since: r["since"].map(heads) ?? saved[name] ?? .empty)
             if r["since"] == nil { saved[name] = doc.heads }

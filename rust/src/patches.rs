@@ -14,13 +14,42 @@ pub struct Patch {
     pub action: PatchAction,
 }
 
-impl From<am::Patch> for Patch {
-    fn from(p: am::Patch) -> Self {
-        let action = PatchAction::from_am(p.obj, p.action);
-        Patch {
-            path: convert_path(p.path),
+impl Patch {
+    /// Converts a patch. The core flags a new value that conflicts with others, and has a separate patch for a value
+    /// that stays the same and gains a conflict. This reports a conflict the same way in both cases.
+    pub(crate) fn from_core(p: am::Patch) -> Vec<Self> {
+        let conflicts: Vec<am::Prop> = match &p.action {
+            am::PatchAction::PutMap {
+                key,
+                conflict: true,
+                ..
+            } => vec![key.as_str().into()],
+            am::PatchAction::PutSeq {
+                index,
+                conflict: true,
+                ..
+            } => vec![(*index).into()],
+            am::PatchAction::Insert { index, values } => values
+                .into_iter()
+                .enumerate()
+                .filter(|(_, (_, _, conflict))| *conflict)
+                .map(|(offset, _)| (index + offset).into())
+                .collect(),
+            _ => Vec::new(),
+        };
+        let action = PatchAction::from_am(p.obj.clone(), p.action);
+        let mut patches = vec![Patch {
+            path: convert_path(p.path.clone()),
             action,
-        }
+        }];
+        patches.extend(conflicts.into_iter().map(|prop| Patch {
+            path: convert_path(p.path.clone()),
+            action: PatchAction::Conflict {
+                obj: p.obj.clone().into(),
+                prop: prop.into(),
+            },
+        }));
+        patches
     }
 }
 

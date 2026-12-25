@@ -8,13 +8,23 @@ import Foundation
 ///
 /// An edit that throws changes nothing. To undo several edits when one of them fails, make them in ``attempt(_:)``.
 ///
-/// Dropping a transaction without calling ``commit(message:at:)`` rolls it back.
+/// Dropping a transaction without calling ``commit(message:at:)`` rolls it back. Only the code that called
+/// ``Document/begin()`` can end the transaction: doing it inside `change` or ``attempt(_:)`` stops the app.
+///
+/// A transaction keeps every edit in memory until it ends, with the text and values in it, so split a large import into
+/// several changes.
 public struct Transaction: DocumentReader, ~Copyable {
     let document: Document
     /// The edits so far. The engine can only roll back a whole transaction, so undoing part of one makes the rest
     /// again. The engine gives the same edits the same IDs.
     private var edits: [(Doc) throws -> Void] = []
     private var isFinished = false
+    /// How many closures are using the transaction. They don't own it, so they can't end it.
+    fileprivate(set) var borrowers = 0
+    /// Tells whether a closure swapped the transaction for another one.
+    private let id = Identity()
+
+    private final class Identity: Sendable {}
 
     init(_ document: Document) {
         self.document = document
@@ -26,7 +36,7 @@ public struct Transaction: DocumentReader, ~Copyable {
         document.transactionEnded()
     }
 
-    public var _source: ReaderSource { ReaderSource(core: document.core, heads: nil) }
+    @_spi(AutomergeInternals) public var _source: ReaderSource { ReaderSource(core: document.core, heads: nil) }
 
     /// Makes the edits a change in the document.
     ///
@@ -35,13 +45,31 @@ public struct Transaction: DocumentReader, ~Copyable {
     ///   - date: When the change was made. It's stored in seconds.
     @discardableResult
     public consuming func commit(message: String? = nil, at date: Date = Date()) -> DocumentChange {
+        requireOwner()
         isFinished = true
         document.core.commitWith(msg: message, time: changeTime(date))
         return document.transactionEnded()
     }
 
     /// Undoes every edit and ends the transaction. Letting go of a transaction does the same.
-    public consuming func rollback() {}
+    public consuming func rollback() { requireOwner() }
+
+    private func requireOwner(_ function: StaticString = #function) {
+        precondition(borrowers == 0, "\(function) can't end a transaction from inside change or attempt")
+    }
+
+    /// Runs a closure that edits the transaction without owning it.
+    mutating func lend<Result, Failure: Error>(
+        _ edits: (inout Transaction) throws(Failure) -> Result
+    ) throws(Failure) -> Result {
+        let id = id
+        borrowers += 1
+        defer {
+            precondition(self.id === id, "The closure replaced its transaction with another one")
+            borrowers -= 1
+        }
+        return try edits(&self)
+    }
 
     /// Makes several edits, and undoes them all if the closure throws. Earlier edits stay.
     public mutating func attempt<Result, Failure: Error>(
@@ -49,7 +77,7 @@ public struct Transaction: DocumentReader, ~Copyable {
     ) throws(Failure) -> Result {
         let start = self.edits.count
         do {
-            return try edits(&self)
+            return try lend(edits)
         } catch {
             undo(to: start)
             throw error
@@ -134,9 +162,15 @@ extension Transaction {
     }
 
     /// Makes the map's contents match, changing only what differs, so that other people's edits still merge.
+    ///
+    /// Keys that `fields` doesn't have are removed, and a counter gets the difference added to it. In lists, maps are
+    /// matched by their `id` if they have one, and other elements by their whole value.
     public mutating func update(_ map: MapID, to fields: [String: AutomergeValue]) throws(AutomergeError) {
-        let value = try AutomergeValue.map(fields).toFfi()
-        try edit { try $0.updateObject(obj: map.bytes, value: value) }
+        try matching { edit throws in try edit.match(map, fields, allowing: .anything) }
+    }
+
+    private mutating func matching(_ body: (inout Transaction) throws -> Void) throws(AutomergeError) {
+        do { try attempt(body) } catch { throw AutomergeError(engine: error) }
     }
 }
 
@@ -214,9 +248,11 @@ extension Transaction {
     }
 
     /// Makes the list's contents match, changing only what differs, so that other people's edits still merge.
+    ///
+    /// Maps are matched by their `id` if they have one, and other elements by their whole value. An element that moves is
+    /// removed and inserted again, which loses the changes that others make to it at the same time.
     public mutating func update(_ list: ListID, to values: [AutomergeValue]) throws(AutomergeError) {
-        let value = try AutomergeValue.list(values).toFfi()
-        try edit { try $0.updateObject(obj: list.bytes, value: value) }
+        try matching { edit throws in try edit.match(list, values, allowing: .anything) }
     }
 }
 
@@ -224,6 +260,9 @@ extension Transaction {
 
 extension Transaction {
     /// Replaces a range of text. An empty range inserts, and an empty string deletes.
+    ///
+    /// Throws ``AutomergeError/insideCharacter`` if the range starts or ends inside a character, as it can in UTF-8 and
+    /// UTF-16.
     public mutating func replace(
         _ range: Range<Int>, with string: String = "", in text: TextID
     ) throws(AutomergeError) {
@@ -284,7 +323,8 @@ extension Transaction {
         try edit { try $0.unmark(obj: text.bytes, start: start, end: end, expand: expand.ffi, name: name) }
     }
 
-    /// Inserts a block marker, such as the start of a paragraph. It takes up one position in the text.
+    /// Inserts a block marker, such as the start of a paragraph. It counts as one character, which takes up three
+    /// positions in UTF-8.
     @discardableResult
     public mutating func insertBlock(
         _ fields: [String: AutomergeValue] = [:], at index: Int, in text: TextID

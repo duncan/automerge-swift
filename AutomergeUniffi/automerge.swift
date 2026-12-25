@@ -619,9 +619,7 @@ public protocol DocProtocol: AnyObject, Sendable {
     
     func changeByHash(hash: ChangeHash)  -> Change?
     
-    func changes(heads: [ChangeHash]) throws  -> [ChangeHash]
-    
-    func changesMetadata(since: [ChangeHash], heads: [ChangeHash]) throws  -> [ChangeMetadata]
+    func changesMetadata(since: [ChangeHash], heads: [ChangeHash])  -> [ChangeMetadata]
     
     func commitWith(msg: String?, time: Int64) 
     
@@ -651,9 +649,9 @@ public protocol DocProtocol: AnyObject, Sendable {
     
     func emptyChange(msg: String?, time: Int64)  -> ChangeHash
     
-    func encodeChanges(since: [ChangeHash], heads: [ChangeHash]) throws  -> [UInt8]
+    func encodeChanges(since: [ChangeHash], heads: [ChangeHash])  -> [UInt8]
     
-    func fork(heads: [ChangeHash]) throws  -> Doc
+    func fork(heads: [ChangeHash], author: [UInt8]?) throws  -> Doc
     
     func generateSyncMessage(state: SyncState)  -> [UInt8]?
     
@@ -661,9 +659,9 @@ public protocol DocProtocol: AnyObject, Sendable {
     
     func getAtInMap(obj: ObjId, key: String, heads: [ChangeHash]) throws  -> Value?
     
-    func getBlock(obj: ObjId, index: UInt64) throws  -> [String: HydratedValue]?
+    func getBlock(obj: ObjId, index: UInt64) throws  -> [HydratedField]?
     
-    func getBlockAt(obj: ObjId, index: UInt64, heads: [ChangeHash]) throws  -> [String: HydratedValue]?
+    func getBlockAt(obj: ObjId, index: UInt64, heads: [ChangeHash]) throws  -> [HydratedField]?
     
     func getInList(obj: ObjId, index: UInt64) throws  -> Value?
     
@@ -721,6 +719,8 @@ public protocol DocProtocol: AnyObject, Sendable {
     
     func save(heads: [ChangeHash]) throws  -> [UInt8]
     
+    func saveAll()  -> [UInt8]
+    
     func setActor(actor: ActorId) throws 
     
     func setAuthor(author: [UInt8]?) 
@@ -733,7 +733,7 @@ public protocol DocProtocol: AnyObject, Sendable {
     
     func spliceText(obj: ObjId, start: UInt64, delete: Int64, chars: String) throws 
     
-    func splitBlockWithValue(obj: ObjId, index: UInt64, block: [String: HydratedValue]) throws  -> ObjId
+    func splitBlockWithValue(obj: ObjId, index: UInt64, block: [HydratedField]) throws  -> ObjId
     
     func stats()  -> Stats
     
@@ -745,9 +745,7 @@ public protocol DocProtocol: AnyObject, Sendable {
     
     func unmark(obj: ObjId, start: UInt64, end: UInt64, expand: ExpandMark, name: String) throws 
     
-    func updateBlock(obj: ObjId, index: UInt64, block: [String: HydratedValue]) throws  -> ObjId
-    
-    func updateObject(obj: ObjId, value: HydratedValue) throws 
+    func updateBlock(obj: ObjId, index: UInt64, block: [HydratedField]) throws  -> ObjId
     
     func updateSpans(obj: ObjId, spans: [Span], defaultExpand: ExpandMark, perMarkExpands: [String: ExpandMark]) throws 
     
@@ -950,18 +948,8 @@ open func changeByHash(hash: ChangeHash) -> Change?  {
 })
 }
     
-open func changes(heads: [ChangeHash])throws  -> [ChangeHash]  {
-    return try  FfiConverterSequenceTypeChangeHash.lift(try rustCallWithError(FfiConverterTypeDocError_lift) {
-        uniffiCallStatus in
-    uniffi_uniffi_automerge_fn_method_doc_changes(
-            self.uniffiCloneHandle(),
-        FfiConverterSequenceTypeChangeHash.lower(heads),uniffiCallStatus
-    )
-})
-}
-    
-open func changesMetadata(since: [ChangeHash], heads: [ChangeHash])throws  -> [ChangeMetadata]  {
-    return try  FfiConverterSequenceTypeChangeMetadata.lift(try rustCallWithError(FfiConverterTypeDocError_lift) {
+open func changesMetadata(since: [ChangeHash], heads: [ChangeHash]) -> [ChangeMetadata]  {
+    return try!  FfiConverterSequenceTypeChangeMetadata.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_uniffi_automerge_fn_method_doc_changes_metadata(
             self.uniffiCloneHandle(),
@@ -1130,8 +1118,8 @@ open func emptyChange(msg: String?, time: Int64) -> ChangeHash  {
 })
 }
     
-open func encodeChanges(since: [ChangeHash], heads: [ChangeHash])throws  -> [UInt8]  {
-    return try  FfiConverterSequenceUInt8.lift(try rustCallWithError(FfiConverterTypeDocError_lift) {
+open func encodeChanges(since: [ChangeHash], heads: [ChangeHash]) -> [UInt8]  {
+    return try!  FfiConverterSequenceUInt8.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_uniffi_automerge_fn_method_doc_encode_changes(
             self.uniffiCloneHandle(),
@@ -1141,12 +1129,13 @@ open func encodeChanges(since: [ChangeHash], heads: [ChangeHash])throws  -> [UIn
 })
 }
     
-open func fork(heads: [ChangeHash])throws  -> Doc  {
+open func fork(heads: [ChangeHash], author: [UInt8]?)throws  -> Doc  {
     return try  FfiConverterTypeDoc_lift(try rustCallWithError(FfiConverterTypeDocError_lift) {
         uniffiCallStatus in
     uniffi_uniffi_automerge_fn_method_doc_fork(
             self.uniffiCloneHandle(),
-        FfiConverterSequenceTypeChangeHash.lower(heads),uniffiCallStatus
+        FfiConverterSequenceTypeChangeHash.lower(heads),
+        FfiConverterOptionSequenceUInt8.lower(author),uniffiCallStatus
     )
 })
 }
@@ -1185,8 +1174,8 @@ open func getAtInMap(obj: ObjId, key: String, heads: [ChangeHash])throws  -> Val
 })
 }
     
-open func getBlock(obj: ObjId, index: UInt64)throws  -> [String: HydratedValue]?  {
-    return try  FfiConverterOptionDictionaryStringTypeHydratedValue.lift(try rustCallWithError(FfiConverterTypeDocError_lift) {
+open func getBlock(obj: ObjId, index: UInt64)throws  -> [HydratedField]?  {
+    return try  FfiConverterOptionSequenceTypeHydratedField.lift(try rustCallWithError(FfiConverterTypeDocError_lift) {
         uniffiCallStatus in
     uniffi_uniffi_automerge_fn_method_doc_get_block(
             self.uniffiCloneHandle(),
@@ -1196,8 +1185,8 @@ open func getBlock(obj: ObjId, index: UInt64)throws  -> [String: HydratedValue]?
 })
 }
     
-open func getBlockAt(obj: ObjId, index: UInt64, heads: [ChangeHash])throws  -> [String: HydratedValue]?  {
-    return try  FfiConverterOptionDictionaryStringTypeHydratedValue.lift(try rustCallWithError(FfiConverterTypeDocError_lift) {
+open func getBlockAt(obj: ObjId, index: UInt64, heads: [ChangeHash])throws  -> [HydratedField]?  {
+    return try  FfiConverterOptionSequenceTypeHydratedField.lift(try rustCallWithError(FfiConverterTypeDocError_lift) {
         uniffiCallStatus in
     uniffi_uniffi_automerge_fn_method_doc_get_block_at(
             self.uniffiCloneHandle(),
@@ -1509,6 +1498,15 @@ open func save(heads: [ChangeHash])throws  -> [UInt8]  {
 })
 }
     
+open func saveAll() -> [UInt8]  {
+    return try!  FfiConverterSequenceUInt8.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_uniffi_automerge_fn_method_doc_save_all(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
 open func setActor(actor: ActorId)throws   {try rustCallWithError(FfiConverterTypeDocError_lift) {
         uniffiCallStatus in
     uniffi_uniffi_automerge_fn_method_doc_set_actor(
@@ -1572,14 +1570,14 @@ open func spliceText(obj: ObjId, start: UInt64, delete: Int64, chars: String)thr
 }
 }
     
-open func splitBlockWithValue(obj: ObjId, index: UInt64, block: [String: HydratedValue])throws  -> ObjId  {
+open func splitBlockWithValue(obj: ObjId, index: UInt64, block: [HydratedField])throws  -> ObjId  {
     return try  FfiConverterTypeObjId_lift(try rustCallWithError(FfiConverterTypeDocError_lift) {
         uniffiCallStatus in
     uniffi_uniffi_automerge_fn_method_doc_split_block_with_value(
             self.uniffiCloneHandle(),
         FfiConverterTypeObjId_lower(obj),
         FfiConverterUInt64.lower(index),
-        FfiConverterDictionaryStringTypeHydratedValue.lower(block),uniffiCallStatus
+        FfiConverterSequenceTypeHydratedField.lower(block),uniffiCallStatus
     )
 })
 }
@@ -1636,26 +1634,16 @@ open func unmark(obj: ObjId, start: UInt64, end: UInt64, expand: ExpandMark, nam
 }
 }
     
-open func updateBlock(obj: ObjId, index: UInt64, block: [String: HydratedValue])throws  -> ObjId  {
+open func updateBlock(obj: ObjId, index: UInt64, block: [HydratedField])throws  -> ObjId  {
     return try  FfiConverterTypeObjId_lift(try rustCallWithError(FfiConverterTypeDocError_lift) {
         uniffiCallStatus in
     uniffi_uniffi_automerge_fn_method_doc_update_block(
             self.uniffiCloneHandle(),
         FfiConverterTypeObjId_lower(obj),
         FfiConverterUInt64.lower(index),
-        FfiConverterDictionaryStringTypeHydratedValue.lower(block),uniffiCallStatus
+        FfiConverterSequenceTypeHydratedField.lower(block),uniffiCallStatus
     )
 })
-}
-    
-open func updateObject(obj: ObjId, value: HydratedValue)throws   {try rustCallWithError(FfiConverterTypeDocError_lift) {
-        uniffiCallStatus in
-    uniffi_uniffi_automerge_fn_method_doc_update_object(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeObjId_lower(obj),
-        FfiConverterTypeHydratedValue_lower(value),uniffiCallStatus
-    )
-}
 }
     
 open func updateSpans(obj: ObjId, spans: [Span], defaultExpand: ExpandMark, perMarkExpands: [String: ExpandMark])throws   {try rustCallWithError(FfiConverterTypeDocError_lift) {
@@ -2209,6 +2197,60 @@ public func FfiConverterTypeElementId_lower(_ value: ElementId) -> RustBuffer {
 }
 
 
+public struct HydratedField: Equatable, Hashable {
+    public var key: String
+    public var value: HydratedValue
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(key: String, value: HydratedValue) {
+        self.key = key
+        self.value = value
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension HydratedField: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeHydratedField: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HydratedField {
+        return
+            try HydratedField(
+                key: FfiConverterString.read(from: &buf), 
+                value: FfiConverterTypeHydratedValue.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: HydratedField, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.key, into: &buf)
+        FfiConverterTypeHydratedValue.write(value.value, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHydratedField_lift(_ buf: RustBuffer) throws -> HydratedField {
+    return try FfiConverterTypeHydratedField.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHydratedField_lower(_ value: HydratedField) -> RustBuffer {
+    return FfiConverterTypeHydratedField.lower(value)
+}
+
+
 public struct KeyValue: Equatable, Hashable {
     public var key: String
     public var value: Value
@@ -2652,6 +2694,8 @@ enum DocError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
     
     case InvalidIndex(message: String)
     
+    case InsideCharacter(message: String)
+    
     case InvalidCursor(message: String)
     
     case NotACounter(message: String)
@@ -2703,23 +2747,27 @@ public struct FfiConverterTypeDocError: FfiConverterRustBuffer {
             message: try FfiConverterString.read(from: &buf)
         )
         
-        case 4: return .InvalidCursor(
+        case 4: return .InsideCharacter(
             message: try FfiConverterString.read(from: &buf)
         )
         
-        case 5: return .NotACounter(
+        case 5: return .InvalidCursor(
             message: try FfiConverterString.read(from: &buf)
         )
         
-        case 6: return .UnknownHeads(
+        case 6: return .NotACounter(
             message: try FfiConverterString.read(from: &buf)
         )
         
-        case 7: return .ActorInUse(
+        case 7: return .UnknownHeads(
             message: try FfiConverterString.read(from: &buf)
         )
         
-        case 8: return .Internal(
+        case 8: return .ActorInUse(
+            message: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 9: return .Internal(
             message: try FfiConverterString.read(from: &buf)
         )
         
@@ -2740,16 +2788,18 @@ public struct FfiConverterTypeDocError: FfiConverterRustBuffer {
             writeInt(&buf, Int32(2))
         case .InvalidIndex(_ /* message is ignored*/):
             writeInt(&buf, Int32(3))
-        case .InvalidCursor(_ /* message is ignored*/):
+        case .InsideCharacter(_ /* message is ignored*/):
             writeInt(&buf, Int32(4))
-        case .NotACounter(_ /* message is ignored*/):
+        case .InvalidCursor(_ /* message is ignored*/):
             writeInt(&buf, Int32(5))
-        case .UnknownHeads(_ /* message is ignored*/):
+        case .NotACounter(_ /* message is ignored*/):
             writeInt(&buf, Int32(6))
-        case .ActorInUse(_ /* message is ignored*/):
+        case .UnknownHeads(_ /* message is ignored*/):
             writeInt(&buf, Int32(7))
-        case .Internal(_ /* message is ignored*/):
+        case .ActorInUse(_ /* message is ignored*/):
             writeInt(&buf, Int32(8))
+        case .Internal(_ /* message is ignored*/):
+            writeInt(&buf, Int32(9))
 
         
         }
@@ -2857,7 +2907,7 @@ public indirect enum HydratedValue: Equatable, Hashable {
     
     case scalar(value: ScalarValue
     )
-    case map(value: [String: HydratedValue]
+    case map(value: [HydratedField]
     )
     case list(value: [HydratedValue]
     )
@@ -2887,7 +2937,7 @@ public struct FfiConverterTypeHydratedValue: FfiConverterRustBuffer {
         case 1: return .scalar(value: try FfiConverterTypeScalarValue.read(from: &buf)
         )
         
-        case 2: return .map(value: try FfiConverterDictionaryStringTypeHydratedValue.read(from: &buf)
+        case 2: return .map(value: try FfiConverterSequenceTypeHydratedField.read(from: &buf)
         )
         
         case 3: return .list(value: try FfiConverterSequenceTypeHydratedValue.read(from: &buf)
@@ -2911,7 +2961,7 @@ public struct FfiConverterTypeHydratedValue: FfiConverterRustBuffer {
         
         case let .map(value):
             writeInt(&buf, Int32(2))
-            FfiConverterDictionaryStringTypeHydratedValue.write(value, into: &buf)
+            FfiConverterSequenceTypeHydratedField.write(value, into: &buf)
             
         
         case let .list(value):
@@ -3614,7 +3664,7 @@ public enum Span: Equatable, Hashable {
     
     case text(text: String, marks: [String: ScalarValue]
     )
-    case block(value: [String: HydratedValue]
+    case block(value: [HydratedField]
     )
 
 
@@ -3640,7 +3690,7 @@ public struct FfiConverterTypeSpan: FfiConverterRustBuffer {
         case 1: return .text(text: try FfiConverterString.read(from: &buf), marks: try FfiConverterDictionaryStringTypeScalarValue.read(from: &buf)
         )
         
-        case 2: return .block(value: try FfiConverterDictionaryStringTypeHydratedValue.read(from: &buf)
+        case 2: return .block(value: try FfiConverterSequenceTypeHydratedField.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -3659,7 +3709,7 @@ public struct FfiConverterTypeSpan: FfiConverterRustBuffer {
         
         case let .block(value):
             writeInt(&buf, Int32(2))
-            FfiConverterDictionaryStringTypeHydratedValue.write(value, into: &buf)
+            FfiConverterSequenceTypeHydratedField.write(value, into: &buf)
             
         }
     }
@@ -3957,6 +4007,30 @@ fileprivate struct FfiConverterOptionSequenceUInt8: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionSequenceTypeHydratedField: FfiConverterRustBuffer {
+    typealias SwiftType = [HydratedField]?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterSequenceTypeHydratedField.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterSequenceTypeHydratedField.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionSequenceTypeChangeHash: FfiConverterRustBuffer {
     typealias SwiftType = [ChangeHash]?
 
@@ -3973,30 +4047,6 @@ fileprivate struct FfiConverterOptionSequenceTypeChangeHash: FfiConverterRustBuf
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterSequenceTypeChangeHash.read(from: &buf)
-        default: throw UniffiInternalError.unexpectedOptionalTag
-        }
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterOptionDictionaryStringTypeHydratedValue: FfiConverterRustBuffer {
-    typealias SwiftType = [String: HydratedValue]?
-
-    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
-        guard let value = value else {
-            writeInt(&buf, Int8(0))
-            return
-        }
-        writeInt(&buf, Int8(1))
-        FfiConverterDictionaryStringTypeHydratedValue.write(value, into: &buf)
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
-        switch try readInt(&buf) as Int8 {
-        case 0: return nil
-        case 1: return try FfiConverterDictionaryStringTypeHydratedValue.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -4145,6 +4195,31 @@ fileprivate struct FfiConverterSequenceTypeElementId: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeElementId.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeHydratedField: FfiConverterRustBuffer {
+    typealias SwiftType = [HydratedField]
+
+    public static func write(_ value: [HydratedField], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeHydratedField.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [HydratedField] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [HydratedField]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeHydratedField.read(from: &buf))
         }
         return seq
     }
@@ -4454,32 +4529,6 @@ fileprivate struct FfiConverterDictionaryStringTypeExpandMark: FfiConverterRustB
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct FfiConverterDictionaryStringTypeHydratedValue: FfiConverterRustBuffer {
-    public static func write(_ value: [String: HydratedValue], into buf: inout [UInt8]) {
-        let len = Int32(value.count)
-        writeInt(&buf, len)
-        for (key, value) in value {
-            FfiConverterString.write(key, into: &buf)
-            FfiConverterTypeHydratedValue.write(value, into: &buf)
-        }
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [String: HydratedValue] {
-        let len: Int32 = try readInt(&buf)
-        var dict = [String: HydratedValue]()
-        dict.reserveCapacity(Int(len))
-        for _ in 0..<len {
-            let key = try FfiConverterString.read(from: &buf)
-            let value = try FfiConverterTypeHydratedValue.read(from: &buf)
-            dict[key] = value
-        }
-        return dict
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
 fileprivate struct FfiConverterDictionaryStringTypeScalarValue: FfiConverterRustBuffer {
     public static func write(_ value: [String: ScalarValue], into buf: inout [UInt8]) {
         let len = Int32(value.count)
@@ -4774,10 +4823,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_uniffi_automerge_checksum_method_doc_change_by_hash() != 47725) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_uniffi_automerge_checksum_method_doc_changes() != 54393) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_uniffi_automerge_checksum_method_doc_changes_metadata() != 8132) {
+    if (uniffi_uniffi_automerge_checksum_method_doc_changes_metadata() != 31085) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_uniffi_automerge_checksum_method_doc_commit_with() != 64670) {
@@ -4822,10 +4868,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_uniffi_automerge_checksum_method_doc_empty_change() != 17417) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_uniffi_automerge_checksum_method_doc_encode_changes() != 22934) {
+    if (uniffi_uniffi_automerge_checksum_method_doc_encode_changes() != 56976) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_uniffi_automerge_checksum_method_doc_fork() != 40964) {
+    if (uniffi_uniffi_automerge_checksum_method_doc_fork() != 22478) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_uniffi_automerge_checksum_method_doc_generate_sync_message() != 49242) {
@@ -4837,10 +4883,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_uniffi_automerge_checksum_method_doc_get_at_in_map() != 51510) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_uniffi_automerge_checksum_method_doc_get_block() != 22035) {
+    if (uniffi_uniffi_automerge_checksum_method_doc_get_block() != 21793) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_uniffi_automerge_checksum_method_doc_get_block_at() != 64698) {
+    if (uniffi_uniffi_automerge_checksum_method_doc_get_block_at() != 45893) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_uniffi_automerge_checksum_method_doc_get_in_list() != 54386) {
@@ -4927,6 +4973,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_uniffi_automerge_checksum_method_doc_save() != 54873) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_uniffi_automerge_checksum_method_doc_save_all() != 36721) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_uniffi_automerge_checksum_method_doc_set_actor() != 3446) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -4945,7 +4994,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_uniffi_automerge_checksum_method_doc_splice_text() != 16768) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_uniffi_automerge_checksum_method_doc_split_block_with_value() != 59597) {
+    if (uniffi_uniffi_automerge_checksum_method_doc_split_block_with_value() != 47253) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_uniffi_automerge_checksum_method_doc_stats() != 9838) {
@@ -4963,10 +5012,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_uniffi_automerge_checksum_method_doc_unmark() != 3635) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_uniffi_automerge_checksum_method_doc_update_block() != 40781) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_uniffi_automerge_checksum_method_doc_update_object() != 40899) {
+    if (uniffi_uniffi_automerge_checksum_method_doc_update_block() != 64577) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_uniffi_automerge_checksum_method_doc_update_spans() != 57187) {

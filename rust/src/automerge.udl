@@ -48,6 +48,7 @@ enum ObjType {
     "WrongObjectType",
     "UnknownObject",
     "InvalidIndex",
+    "InsideCharacter",
     "InvalidCursor",
     "NotACounter",
     "UnknownHeads",
@@ -133,10 +134,15 @@ dictionary Mark {
     ScalarValue value;
 };
 
+dictionary HydratedField {
+    string key;
+    HydratedValue value;
+};
+
 [Enum]
 interface HydratedValue {
     Scalar( ScalarValue value );
-    Map( record<string, HydratedValue> value );
+    Map( sequence<HydratedField> value );
     List( sequence<HydratedValue> value );
     Text( string value );
 };
@@ -144,7 +150,7 @@ interface HydratedValue {
 [Enum]
 interface Span {
     Text( string text, record<string, ScalarValue> marks );
-    Block( record<string, HydratedValue> value );
+    Block( sequence<HydratedField> value );
 };
 
 dictionary ElementId {
@@ -226,7 +232,7 @@ interface Doc {
     sequence<u8>? author_for_actor(ActorId actor);
     sequence<ActorId> actors_for_author(sequence<u8> author);
     [Throws=DocError]
-    Doc fork(sequence<ChangeHash> heads);
+    Doc fork(sequence<ChangeHash> heads, sequence<u8>? author);
 
     [Throws=DocError]
     HydratedValue hydrate(ObjId obj, sequence<ChangeHash>? heads);
@@ -234,8 +240,6 @@ interface Doc {
     ObjId? put_value_in_map(ObjId obj, string key, HydratedValue value);
     [Throws=DocError]
     ObjId? put_value_in_list(ObjId obj, u64 index, HydratedValue value, boolean insert);
-    [Throws=DocError]
-    void update_object(ObjId obj, HydratedValue value);
 
     [Throws=DocError]
     void splice_text(ObjId obj, u64 start, i64 delete, string chars);
@@ -257,17 +261,17 @@ interface Doc {
     sequence<Mark> marks_at_index(ObjId obj, u64 index, sequence<ChangeHash>? heads);
 
     [Throws=DocError]
-    ObjId split_block_with_value(ObjId obj, u64 index, record<string, HydratedValue> block);
+    ObjId split_block_with_value(ObjId obj, u64 index, sequence<HydratedField> block);
     [Throws=DocError]
     void join_block(ObjId obj, u64 index);
     [Throws=DocError]
-    ObjId update_block(ObjId obj, u64 index, record<string, HydratedValue> block);
+    ObjId update_block(ObjId obj, u64 index, sequence<HydratedField> block);
     [Throws=DocError]
     void update_spans(ObjId obj, sequence<Span> spans, ExpandMark default_expand, record<string, ExpandMark> per_mark_expands);
     [Throws=DocError]
-    record<string, HydratedValue>? get_block(ObjId obj, u64 index);
+    sequence<HydratedField>? get_block(ObjId obj, u64 index);
     [Throws=DocError]
-    record<string, HydratedValue>? get_block_at(ObjId obj, u64 index, sequence<ChangeHash> heads);
+    sequence<HydratedField>? get_block_at(ObjId obj, u64 index, sequence<ChangeHash> heads);
     [Throws=DocError]
     sequence<Span> spans(ObjId obj);
     [Throws=DocError]
@@ -327,11 +331,8 @@ interface Doc {
     boolean has_changes(sequence<ChangeHash> hashes);
     sequence<ChangeHash>? latest(sequence<ChangeHash> hashes);
     boolean covers(sequence<ChangeHash> heads, sequence<ChangeHash> hashes);
-    [Throws=DocError]
-    sequence<ChangeHash> changes(sequence<ChangeHash> heads);
 
     Change? change_by_hash(ChangeHash hash);
-    [Throws=DocError]
     sequence<ChangeMetadata> changes_metadata(sequence<ChangeHash> since, sequence<ChangeHash> heads);
     sequence<ChangeHash> missing_deps(sequence<ChangeHash> heads);
 
@@ -347,6 +348,7 @@ interface Doc {
 
     [Throws=DocError]
     sequence<u8> save(sequence<ChangeHash> heads);
+    sequence<u8> save_all();
 
     [Throws=DocError]
     void merge(Doc other, sequence<ChangeHash> heads);
@@ -356,7 +358,6 @@ interface Doc {
     [Throws=ReceiveSyncError]
     void receive_sync_message(SyncState state, sequence<u8> msg);
 
-    [Throws=DocError]
     sequence<u8> encode_changes(sequence<ChangeHash> since, sequence<ChangeHash> heads);
     [Throws=DocError]
     void apply_encoded_changes(sequence<u8> changes);

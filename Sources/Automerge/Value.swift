@@ -1,3 +1,4 @@
+import struct AutomergeUniffi.HydratedField
 import enum AutomergeUniffi.HydratedValue
 import enum AutomergeUniffi.Value
 import Foundation
@@ -28,15 +29,15 @@ public enum Value: Hashable, Sendable {
 public indirect enum AutomergeValue: Hashable, Sendable {
     case map([String: AutomergeValue])
     case list([AutomergeValue])
-    /// Text that people can edit together. For a string that's always replaced whole, use a scalar.
+    /// Text that people can edit together, without marks or block markers. For a string that's always replaced whole, use a scalar.
     case text(String)
     case scalar(ScalarValue)
 
-    init(ffi: HydratedValue) {
+    init(ffi: HydratedValue) throws(AutomergeError) {
         switch ffi {
         case let .scalar(value): self = .scalar(ScalarValue.fromFfi(value: value))
-        case let .map(value): self = .map(value.mapValues(AutomergeValue.init(ffi:)))
-        case let .list(value): self = .list(value.map(AutomergeValue.init(ffi:)))
+        case let .map(value): self = try .map(fields(ffi: value))
+        case let .list(value): self = try .list(value.map { value throws(AutomergeError) in try AutomergeValue(ffi: value) })
         case let .text(value): self = .text(value)
         }
     }
@@ -51,8 +52,20 @@ public indirect enum AutomergeValue: Hashable, Sendable {
     }
 }
 
-func ffiFields(_ fields: [String: AutomergeValue]) throws(AutomergeError) -> [String: HydratedValue] {
-    try engine { try fields.mapValues { try $0.toFfi() } }
+func ffiFields(_ fields: [String: AutomergeValue]) throws(AutomergeError) -> [HydratedField] {
+    try engine { try fields.map { try HydratedField(key: $0.key, value: $0.value.toFfi()) } }
+}
+
+/// Swift strings are equal if they're canonically equivalent, such as "é" as one or two scalars, but Automerge compares
+/// keys byte by byte. Keeping one of two such keys at random would lose the other's value.
+func fields(ffi: [HydratedField]) throws(AutomergeError) -> [String: AutomergeValue] {
+    var fields = [String: AutomergeValue](minimumCapacity: ffi.count)
+    for field in ffi {
+        guard try fields.updateValue(AutomergeValue(ffi: field.value), forKey: field.key) == nil else {
+            throw .equivalentKeys(field.key)
+        }
+    }
+    return fields
 }
 
 extension AutomergeValue {

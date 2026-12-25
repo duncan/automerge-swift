@@ -324,11 +324,6 @@ RustBuffer uniffi_uniffi_automerge_fn_method_doc_candidates_in_map(uint64_t ptr,
 RustBuffer uniffi_uniffi_automerge_fn_method_doc_change_by_hash(uint64_t ptr, RustBuffer hash, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_CHANGES
-#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_CHANGES
-RustBuffer uniffi_uniffi_automerge_fn_method_doc_changes(uint64_t ptr, RustBuffer heads, RustCallStatus *_Nonnull out_status
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_CHANGES_METADATA
 #define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_CHANGES_METADATA
 RustBuffer uniffi_uniffi_automerge_fn_method_doc_changes_metadata(uint64_t ptr, RustBuffer since, RustBuffer heads, RustCallStatus *_Nonnull out_status
@@ -411,7 +406,7 @@ RustBuffer uniffi_uniffi_automerge_fn_method_doc_encode_changes(uint64_t ptr, Ru
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_FORK
 #define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_FORK
-uint64_t uniffi_uniffi_automerge_fn_method_doc_fork(uint64_t ptr, RustBuffer heads, RustCallStatus *_Nonnull out_status
+uint64_t uniffi_uniffi_automerge_fn_method_doc_fork(uint64_t ptr, RustBuffer heads, RustBuffer author, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_GENERATE_SYNC_MESSAGE
@@ -579,6 +574,11 @@ uint64_t uniffi_uniffi_automerge_fn_method_doc_rollback(uint64_t ptr, RustCallSt
 RustBuffer uniffi_uniffi_automerge_fn_method_doc_save(uint64_t ptr, RustBuffer heads, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_SAVE_ALL
+#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_SAVE_ALL
+RustBuffer uniffi_uniffi_automerge_fn_method_doc_save_all(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_SET_ACTOR
 #define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_SET_ACTOR
 void uniffi_uniffi_automerge_fn_method_doc_set_actor(uint64_t ptr, RustBuffer actor, RustCallStatus *_Nonnull out_status
@@ -642,11 +642,6 @@ void uniffi_uniffi_automerge_fn_method_doc_unmark(uint64_t ptr, RustBuffer obj, 
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_UPDATE_BLOCK
 #define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_UPDATE_BLOCK
 RustBuffer uniffi_uniffi_automerge_fn_method_doc_update_block(uint64_t ptr, RustBuffer obj, uint64_t index, RustBuffer block, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_UPDATE_OBJECT
-#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_UPDATE_OBJECT
-void uniffi_uniffi_automerge_fn_method_doc_update_object(uint64_t ptr, RustBuffer obj, RustBuffer value, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_UPDATE_SPANS
@@ -1079,12 +1074,6 @@ uint16_t uniffi_uniffi_automerge_checksum_method_doc_change_by_hash(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_CHANGES
-#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_CHANGES
-uint16_t uniffi_uniffi_automerge_checksum_method_doc_changes(void
-    
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_CHANGES_METADATA
 #define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_CHANGES_METADATA
 uint16_t uniffi_uniffi_automerge_checksum_method_doc_changes_metadata(void
@@ -1385,6 +1374,12 @@ uint16_t uniffi_uniffi_automerge_checksum_method_doc_save(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_SAVE_ALL
+#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_SAVE_ALL
+uint16_t uniffi_uniffi_automerge_checksum_method_doc_save_all(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_SET_ACTOR
 #define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_SET_ACTOR
 uint16_t uniffi_uniffi_automerge_checksum_method_doc_set_actor(void
@@ -1460,12 +1455,6 @@ uint16_t uniffi_uniffi_automerge_checksum_method_doc_unmark(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_UPDATE_BLOCK
 #define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_UPDATE_BLOCK
 uint16_t uniffi_uniffi_automerge_checksum_method_doc_update_block(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_UPDATE_OBJECT
-#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_UPDATE_OBJECT
-uint16_t uniffi_uniffi_automerge_checksum_method_doc_update_object(void
     
 );
 #endif

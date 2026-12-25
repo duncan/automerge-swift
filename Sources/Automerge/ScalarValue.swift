@@ -132,14 +132,8 @@ extension ScalarValue: CustomStringConvertible {
         case let .bool(boolValue):
             return "Boolean(\(boolValue))"
         case let .bytes(data):
-            var stringRep = "Data("
-            if data.count > 16 {
-                let first16Bytes = data[0 ..< 15]
-                stringRep.append(first16Bytes.map { Swift.String(format: "%02hhx", $0) }.joined())
-            } else {
-                stringRep.append(data.map { Swift.String(format: "%02hhx", $0) }.joined())
-            }
-            return stringRep.appending(")")
+            let start = data.prefix(16).map { Swift.String(format: "%02hhx", $0) }.joined()
+            return "Data(\(start)\(data.count > 16 ? "…" : ""))"
         case let .string(stringVal):
             return "String(\(stringVal))"
         case let .uint(uintVal):
@@ -147,16 +141,7 @@ extension ScalarValue: CustomStringConvertible {
         case let .int(intValue):
             return "Int(\(intValue))"
         case let .double(doubleValue):
-            #if canImport(Darwin)
-            if #available(iOS 15.0, macOS 12.0, *) {
-                return "Double(\(doubleValue.formatted(.number.precision(.significantDigits(2)))))"
-            } else {
-                return "Double(\(doubleValue))"
-            }
-            #else
-            // swift-corelibs-foundation lacks `formatted` support
             return "Double(\(doubleValue))"
-            #endif
         case let .counter(intValue):
             return "Counter(\(intValue))"
         case let .timestamp(intValue):

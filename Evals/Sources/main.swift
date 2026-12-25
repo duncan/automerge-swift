@@ -65,7 +65,7 @@ struct Adapter {
                     "conflict-values@1",
                     "marks@1", "spans@1", "cursors@1", "cursor-before@1", "list-cursors@1",
                     "cursor-exchange@1", "elements@1", "sync@1", "patches@1",
-                    "incremental@1",
+                    "incremental@1", "edit-at@1",
                 ],
             ] as JSON
         }
@@ -99,9 +99,12 @@ struct Adapter {
         switch op {
         case "edit":
             let mutations = try required(r["do"] as? [[Any]])
-            try doc.change(at: Date(timeIntervalSince1970: 0)) { edit in
+            // An edit to a past version happens in a fork of it, which has its own actor.
+            let past = try r["at"].map { try doc.snapshot(at: heads($0)).fork() }
+            try (past ?? doc).change(at: Date(timeIntervalSince1970: 0)) { edit in
                 for mutation in mutations { try edit.edit(mutation) }
             }
+            if let past { try doc.merge(past.snapshot) }
         case "merge":
             let other = try required(docs[from], "Missing source")
             return try answer(r, doc.merge(other.snapshot))

@@ -10,7 +10,7 @@ final class TestLoadWithTextEncoding: XCTestCase {
         let text = try doc.change { try $0.makeText("text") }.result
         try doc.change { try $0.insert("🇩🇰 Æbler. Pærer.", at: 0, in: text) }
         let start = try doc.snapshot.count(of: text) - width("Æbler. Pærer.", encoding)
-        try doc.change { try $0.mark(start..<(start + width("Æbler", encoding)), "note", .string("n"), expand: .none, in: text) }
+        try doc.change { try $0.mark(start..<(start + width("Æbler", encoding)), name: "note", value: "n", expand: .none, in: text) }
         return (doc, text)
     }
 

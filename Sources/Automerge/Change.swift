@@ -16,8 +16,8 @@ public struct Change: Hashable, Sendable {
     public let message: String?
     /// The list of changes that this change depends upon.
     public let deps: [ChangeHash]
-    /// The timestamp of the change.
-    public let timestamp: Date
+    /// When the change was made, in whole seconds, or `nil` if it doesn't say.
+    public let timestamp: Date?
     /// The encoded bytes of the change operation.
     public let bytes: Data
     /// The identity of the change, its hash.
@@ -41,7 +41,7 @@ public struct Change: Hashable, Sendable {
         recordedAuthor = ffi.author.map(AuthorID.init(ffi:))
         message = ffi.message
         deps = ffi.deps.map(ChangeHash.init(bytes:))
-        timestamp = Date(timeIntervalSince1970: TimeInterval(ffi.timestamp))
+        timestamp = changeDate(ffi.timestamp)
         bytes = Data(ffi.bytes)
         hash = ChangeHash(bytes: ffi.hash)
     }

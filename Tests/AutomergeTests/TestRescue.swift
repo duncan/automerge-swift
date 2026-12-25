@@ -86,7 +86,7 @@ class RescueTestCase: XCTestCase {
         let original = Document()
         let text = try original.change { try $0.makeText("text") }.result
         try original.change { try $0.insert("Hello marks", at: 0, in: text) }
-        try original.change { try $0.mark(0..<5, "bold", .bool(true), expand: .none, in: text) }
+        try original.change { try $0.mark(0..<5, name: "bold", value: .bool(true), expand: .none, in: text) }
         let list = try original.change { try $0.makeList("list") }.result
         try original.change { try $0.insert(.int(1), at: 0, in: list) }
         try original.change { try $0.insert(.string("two"), at: 1, in: list) }

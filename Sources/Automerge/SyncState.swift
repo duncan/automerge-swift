@@ -14,25 +14,17 @@ typealias FfiSyncState = AutomergeUniffi.SyncState
 /// ``Document/receiveSyncMessage(_:from:)``.
 ///
 /// For an example, see <doc:Sync>.
-public struct SyncState: @unchecked Sendable {
-    fileprivate let queue = DispatchQueue(label: "automerge-syncstate-queue", qos: .userInteractive)
-    fileprivate func sync<T>(execute work: () throws -> T) rethrows -> T {
-        try queue.sync(execute: work)
-    }
-
-    var ffi_state: FfiSyncState
-    // NOTE(heckj): `FfiSyncState` is a fully generated reference type, which I would
-    // otherwise make Sendable down when it's being generated, but instead I'm doing it "up one layer"
-    // in this wrapping type, and serializing the interaction with the type through a serial
-    // dispatch queue in order to accommodate marking the wrapping class as `unchecked @Sendable`.
+///
+/// Each document needs its own state for each peer. This is a class because sending and receiving messages change it.
+public final class SyncState: Sendable {
+    // The engine's state has its own lock.
+    let ffi_state: FfiSyncState
 
     /// The heads last reported by a peer.
     ///
     /// Use ``Document/receiveSyncMessage(_:from:)`` to update a sync state, which updates this value.
     public var theirHeads: Heads? {
-        sync {
-            ffi_state.theirHeads().map(Heads.init(ffi:))
-        }
+        ffi_state.theirHeads().map(Heads.init(ffi:))
     }
 
     /// Whether this side ignores the peer's changes.
@@ -43,13 +35,13 @@ public struct SyncState: @unchecked Sendable {
     ///
     /// ``encode()`` doesn't save this, so set it again on a state you create from data.
     public var isReadOnly: Bool {
-        get { sync { ffi_state.readOnly() } }
-        nonmutating set { sync { ffi_state.setReadOnly(readOnly: newValue) } }
+        get { ffi_state.readOnly() }
+        set { ffi_state.setReadOnly(readOnly: newValue) }
     }
 
     /// Whether the peer's last message said that it ignores this side's changes.
     public var isPeerReadOnly: Bool {
-        sync { ffi_state.peerReadOnly() }
+        ffi_state.peerReadOnly()
     }
 
     /// Create a new, empty sync state.
@@ -59,7 +51,7 @@ public struct SyncState: @unchecked Sendable {
 
     /// Creates a new, empty sync state that can ignore the peer's changes.
     /// - Parameter readOnly: Whether to ignore the peer's changes while sending this side's. See ``isReadOnly``.
-    public init(readOnly: Bool) {
+    public convenience init(readOnly: Bool) {
         self.init()
         isReadOnly = readOnly
     }
@@ -81,9 +73,7 @@ public struct SyncState: @unchecked Sendable {
     ///
     /// This keeps ``isReadOnly`` as it is.
     public func reset() {
-        sync {
-            ffi_state.reset()
-        }
+        ffi_state.reset()
     }
 
     /// Serialize this sync state
@@ -92,8 +82,6 @@ public struct SyncState: @unchecked Sendable {
     /// depends on reliable in-order delivery. That is, you don't need to call
     /// ``reset()`` on a decoded sync state.
     public func encode() -> Data {
-        sync {
-            Data(ffi_state.encode())
-        }
+        Data(ffi_state.encode())
     }
 }

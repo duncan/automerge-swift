@@ -43,8 +43,8 @@ class LargeIndexTests: XCTestCase {
             let before = try f.listValues()
             assertThrowsDocError(try f.doc.change { try $0.insert(.int(1), at: index, in: f.list) }, "index \(index)")
             assertThrowsDocError(try f.doc.change { try $0.insertMap(at: index, in: f.list) }.result, "index \(index)")
-            assertThrowsDocError(try f.doc.change { try $0.set(index, to: .int(1), in: f.list) }, "index \(index)")
-            assertThrowsDocError(try f.doc.change { try $0.set(index, to: .map([:]), in: f.list) }, "index \(index)")
+            assertThrowsDocError(try f.doc.change { try $0.set(at: index, to: .int(1), in: f.list) }, "index \(index)")
+            assertThrowsDocError(try f.doc.change { try $0.set(at: index, to: .map([:]), in: f.list) }, "index \(index)")
             assertThrowsDocError(try f.doc.change { try $0.remove(at: index, from: f.list) }, "index \(index)")
             assertThrowsDocError(try f.doc.change { try $0.increment(at: index, by: 1, in: f.list) }, "index \(index)")
             assertThrowsDocError(
@@ -71,7 +71,7 @@ class LargeIndexTests: XCTestCase {
             let f = try Fixture()
             assertThrowsDocError(try f.doc.change { try $0.insert("x", at: index, in: f.text) }, "index \(index)")
             assertThrowsDocError(
-                try f.doc.change { try $0.mark(0..<index, "bold", .bool(true), expand: .none, in: f.text) },
+                try f.doc.change { try $0.mark(0..<index, name: "bold", value: .bool(true), expand: .none, in: f.text) },
                 "index \(index)"
             )
             XCTAssertEqual(try f.doc.snapshot.string(of: f.text), "hello", "index \(index)")
@@ -93,7 +93,7 @@ class LargeIndexTests: XCTestCase {
         let f = try Fixture()
         for end in [6, 1 << 32, Int.max] {
             assertThrowsDocError(try f.doc.change { try $0.replace(1 ..< end, with: [], in: f.list) })
-            assertThrowsDocError(try f.doc.change { try $0.replace(1 ..< end, in: f.text) })
+            assertThrowsDocError(try f.doc.change { try $0.remove(1 ..< end, from: f.text) })
         }
         XCTAssertEqual(try f.listValues().count, 3)
         XCTAssertEqual(try f.doc.snapshot.string(of: f.text), "hello")
@@ -102,7 +102,7 @@ class LargeIndexTests: XCTestCase {
     func testNegativePositionsThrow() throws {
         let f = try Fixture()
         assertThrowsDocError(try f.doc.change { try $0.replace(-1 ..< 0, with: [], in: f.list) })
-        assertThrowsDocError(try f.doc.change { try $0.replace(Int.min ..< 0, in: f.text) })
+        assertThrowsDocError(try f.doc.change { try $0.remove(Int.min ..< 0, from: f.text) })
         XCTAssertEqual(try f.listValues().count, 3)
         XCTAssertEqual(try f.doc.snapshot.string(of: f.text), "hello")
     }
@@ -119,7 +119,7 @@ class MarkBoundsTests: XCTestCase {
             let heads = doc.heads
 
             assertThrowsDocError(
-                try doc.change { try $0.mark(0..<end, "bold", .bool(true), expand: .none, in: text) },
+                try doc.change { try $0.mark(0..<end, name: "bold", value: .bool(true), expand: .none, in: text) },
                 "end \(end)"
             )
             XCTAssertTrue(try doc.snapshot.marks(in: text).isEmpty, "end \(end)")
@@ -131,7 +131,7 @@ class MarkBoundsTests: XCTestCase {
         let doc = Document()
         let text = try doc.change { try $0.makeText("text") }.result
         try doc.change { try $0.insert("hello", at: 0, in: text) }
-        try doc.change { try $0.mark(1..<5, "bold", .bool(true), expand: .none, in: text) }
+        try doc.change { try $0.mark(1..<5, name: "bold", value: .bool(true), expand: .none, in: text) }
         XCTAssertEqual(try doc.snapshot.marks(in: text), [Mark(1..<5, name: "bold", value: .bool(true))])
     }
 }
@@ -144,7 +144,7 @@ class CursorAtHeadsTests: XCTestCase {
         let text = try doc.change { try $0.makeText("text") }.result
         try doc.change { try $0.insert("hello world", at: 0, in: text) }
         let heads = doc.heads
-        try doc.change { try $0.replace(0..<6, in: text) }
+        try doc.change { try $0.remove(0..<6, from: text) }
 
         // "w" of "world".
         let cursor = try doc.snapshot(at: heads).cursor(at: 6, in: text)

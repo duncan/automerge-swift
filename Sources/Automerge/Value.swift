@@ -23,6 +23,26 @@ public enum Value: Hashable, Sendable {
     }
 }
 
+/// What a value holds, or `nil` if it's of another type.
+///
+/// A missing key is `nil` too. To tell the two apart, match the value's case.
+extension Value {
+    public var mapID: MapID? { if case let .map(id) = self { id } else { nil } }
+    public var listID: ListID? { if case let .list(id) = self { id } else { nil } }
+    public var textID: TextID? { if case let .text(id) = self { id } else { nil } }
+    public var scalarValue: ScalarValue? { if case let .scalar(value) = self { value } else { nil } }
+    public var stringValue: String? { scalarValue?.stringValue }
+    /// An integer. An unsigned integer or a counter is another type.
+    public var intValue: Int64? { scalarValue?.intValue }
+    public var uintValue: UInt64? { scalarValue?.uintValue }
+    public var doubleValue: Double? { scalarValue?.doubleValue }
+    public var boolValue: Bool? { scalarValue?.boolValue }
+    public var dateValue: Date? { scalarValue?.dateValue }
+    public var dataValue: Data? { scalarValue?.dataValue }
+    public var counterValue: Int64? { scalarValue?.counterValue }
+    public var isNull: Bool { scalarValue?.isNull ?? false }
+}
+
 /// A value with everything in it: a scalar, text, or a map or list of more values.
 ///
 /// The same type reads, creates and updates nested content.
@@ -78,6 +98,24 @@ extension AutomergeValue {
     public static func counter(_ value: Int64) -> Self { .scalar(.counter(value)) }
     public static func timestamp(_ value: Date) -> Self { .scalar(.timestamp(value)) }
     public static var null: Self { .scalar(.null) }
+}
+
+/// What a value holds, or `nil` if it's of another type.
+extension AutomergeValue {
+    public var mapValue: [String: AutomergeValue]? { if case let .map(fields) = self { fields } else { nil } }
+    public var listValue: [AutomergeValue]? { if case let .list(values) = self { values } else { nil } }
+    public var textValue: String? { if case let .text(value) = self { value } else { nil } }
+    public var scalarValue: ScalarValue? { if case let .scalar(value) = self { value } else { nil } }
+    public var stringValue: String? { scalarValue?.stringValue }
+    /// An integer. An unsigned integer or a counter is another type.
+    public var intValue: Int64? { scalarValue?.intValue }
+    public var uintValue: UInt64? { scalarValue?.uintValue }
+    public var doubleValue: Double? { scalarValue?.doubleValue }
+    public var boolValue: Bool? { scalarValue?.boolValue }
+    public var dateValue: Date? { scalarValue?.dateValue }
+    public var dataValue: Data? { scalarValue?.dataValue }
+    public var counterValue: Int64? { scalarValue?.counterValue }
+    public var isNull: Bool { scalarValue?.isNull ?? false }
 }
 
 extension AutomergeValue: ExpressibleByStringLiteral, ExpressibleByIntegerLiteral, ExpressibleByFloatLiteral,

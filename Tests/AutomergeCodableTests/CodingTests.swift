@@ -47,7 +47,7 @@ private func document(_ model: Model) throws -> Document {
 @Test func encodingTheSameValueChangesNothing() throws {
     let model = Model(notes: "Hi", votes: 2, tags: ["a", "b"], items: [Item(id: "1", name: "One")])
     let doc = try document(model)
-    #expect(try doc.change { try $0.encode(model) }.change.isEmpty)
+    #expect(try doc.change { try $0.encode(model) }.event.isEmpty)
 }
 
 @Test func aSmallDifferenceMakesASmallEdit() throws {
@@ -57,7 +57,7 @@ private func document(_ model: Model) throws -> Document {
     model.tags.insert("z", at: 0)
     model.items.insert(Item(id: "2", name: "Two"), at: 0)
     model.items[1].name = "Uno"
-    let patches = try doc.change { try $0.encode(model) }.change.patches()
+    let patches = try doc.change { try $0.encode(model) }.event.patches()
     let actions = patches.map(\.action)
     // The new item is one insertion and its two fields.
     #expect(patches.count == 6)
@@ -278,7 +278,7 @@ private final class Dog: Animal {
     let doc = try Document(Data(contentsOf: url))
     #expect(try doc.snapshot.decode(Old.self) == Old())
     // Encoding the same value makes no edits, so both encoders store it the same way.
-    #expect(try doc.change { try $0.encode(Old()) }.change.isEmpty)
+    #expect(try doc.change { try $0.encode(Old()) }.event.isEmpty)
 }
 
 @Test func datesInListsMerge() throws {
@@ -286,7 +286,7 @@ private final class Dog: Animal {
     let dates = [base, base + 1, base + 2]
     let doc = Document()
     try doc.change { try $0.encode(["dates": dates]) }
-    #expect(try doc.change { try $0.encode(["dates": dates]) }.change.isEmpty)
+    #expect(try doc.change { try $0.encode(["dates": dates]) }.event.isEmpty)
     let other = doc.snapshot.fork()
     try doc.change { try $0.encode(["dates": [base - 1] + dates]) }
     try other.change { try $0.encode(["dates": [base - 2] + dates]) }
@@ -307,7 +307,7 @@ private final class Dog: Animal {
         items.insert(Item(id: "first", name: "Item"), at: 0)
         items.swapAt(10, 11)
         items.append(Item(id: "last", name: "Item"))
-        #expect(try doc.change { try $0.encode(["items": items]) }.change.patches().count < 20)
+        #expect(try doc.change { try $0.encode(["items": items]) }.event.patches().count < 20)
         #expect(try doc.snapshot.decode([String: [Item]].self) == ["items": items])
         try doc.merge(other.snapshot)
         items[count / 2 + 1].name = "Renamed"

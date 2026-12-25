@@ -10,7 +10,7 @@ typealias FfiChangeMetadata = AutomergeUniffi.ChangeMetadata
 ///
 /// ```swift
 /// for change in try document.snapshot.changes() {
-///     print("\(change.timestamp): \(change.message ?? "no message")")
+///     print(change.timestamp, change.message ?? "no message")
 /// }
 /// ```
 ///
@@ -37,8 +37,8 @@ public struct ChangeMetadata: Equatable, Hashable, Sendable {
     public let maxOp: UInt64
     /// An optional message associated with the change.
     public let message: String?
-    /// The timestamp of the change.
-    public let timestamp: Date
+    /// When the change was made, in whole seconds, or `nil` if it doesn't say.
+    public let timestamp: Date?
     /// The changes that this change depends upon.
     public let deps: [ChangeHash]
 
@@ -50,7 +50,7 @@ public struct ChangeMetadata: Equatable, Hashable, Sendable {
         startOp = ffi.startOp
         maxOp = ffi.maxOp
         message = ffi.message
-        timestamp = Date(timeIntervalSince1970: TimeInterval(ffi.timestamp))
+        timestamp = changeDate(ffi.timestamp)
         deps = ffi.deps.map(ChangeHash.init(bytes:))
     }
 }

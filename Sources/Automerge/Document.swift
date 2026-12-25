@@ -71,10 +71,12 @@ public final class Document {
     /// values. Save it in place of the original, but don't merge it with other copies: they share no history, so
     /// merging repeats the contents.
     public static func rescue(
-        _ data: Data, textEncoding: TextEncoding = .unicodeScalar
+        _ data: Data, textEncoding: TextEncoding = .unicodeScalar, author: AuthorID? = nil
     ) throws(AutomergeError) -> Document {
         let core = try engine {
-            try Doc.rescue(bytes: [UInt8](data), textEncoding: textEncoding.ffi_textEncoding)
+            try Doc.rescue(
+                bytes: [UInt8](data), textEncoding: textEncoding.ffi_textEncoding, author: author.map { [UInt8]($0.data) }
+            )
         }
         core.commitWith(msg: "Rescued from a document that failed to load", time: changeTime(Date()))
         return Document(core: core)
@@ -93,7 +95,7 @@ public final class Document {
 
     /// The whole document as data, with the changes that are waiting for others to arrive.
     ///
-    /// ``Snapshot/save()`` leaves those out. Use this one to store the copy that you sync. ``changes()`` doesn't report a
+    /// ``Snapshot/save()`` leaves those out. Use this one to store the copy that you sync. ``events()`` doesn't report a
     /// change that has to wait, so if ``missingChanges(for:)`` isn't empty after you apply changes, save again.
     public func save() -> Data { Data(core.saveAll()) }
 
@@ -108,16 +110,16 @@ public final class Document {
     ///
     /// - Parameters:
     ///   - message: A note to store with the change.
-    ///   - date: When the change was made. It's stored in seconds.
+    ///   - date: When the change was made, stored in seconds, or `nil` to leave it out.
     /// - Returns: What the closure returned, and what changed.
     @discardableResult
     public func change<Result, Failure: Error>(
-        message: String? = nil, at date: Date = Date(),
+        message: String? = nil, at date: Date? = Date(),
         _ edits: (inout Transaction) throws(Failure) -> Result
     ) throws(Failure) -> Committed<Result> {
         var transaction = begin()
         let result = try transaction.lend(edits)
-        return Committed(result: result, change: transaction.commit(message: message, at: date))
+        return Committed(result: result, event: transaction.commit(message: message, at: date))
     }
 
     /// Opens a transaction that lasts across calls, such as while someone types.
@@ -130,13 +132,13 @@ public final class Document {
     }
 
     @discardableResult
-    func transactionEnded(origin: DocumentChange.Origin = .local) -> DocumentChange {
+    func transactionEnded(origin: ChangeEvent.Origin = .local) -> ChangeEvent {
         isEditing = false
         let before = heads
         heads = Heads(ffi: core.heads())
-        let change = DocumentChange(core: core, author: author, before: before, after: heads, origin: origin)
-        if !change.isEmpty { observers.send(change) }
-        return change
+        let event = ChangeEvent(core: core, author: author, before: before, after: heads, origin: origin)
+        if !event.isEmpty { observers.send(event) }
+        return event
     }
 
     package func requireNoTransaction(_ function: StaticString = #function) {
@@ -145,7 +147,7 @@ public final class Document {
 
     /// Adds a change without edits, such as to record that everyone's work so far has been seen.
     @discardableResult
-    public func addEmptyChange(message: String? = nil, at date: Date = Date()) -> DocumentChange {
+    public func addEmptyChange(message: String? = nil, at date: Date? = Date()) -> ChangeEvent {
         requireNoTransaction()
         _ = core.emptyChange(msg: message, time: changeTime(date))
         return transactionEnded()
@@ -155,7 +157,7 @@ public final class Document {
 
     /// Merges another copy's version into this one.
     @discardableResult
-    public func merge(_ other: Snapshot) throws(AutomergeError) -> DocumentChange {
+    public func merge(_ other: Snapshot) throws(AutomergeError) -> ChangeEvent {
         requireNoTransaction()
         return try receive { try core.merge(other: other.core, heads: other.heads.ffi) }
     }
@@ -165,7 +167,7 @@ public final class Document {
     /// Changes that need others the document doesn't have wait until those arrive. Data that's damaged or cut short
     /// doesn't always throw: the document applies the changes before the damage and ignores the rest.
     @discardableResult
-    public func apply(_ encodedChanges: Data) throws(AutomergeError) -> DocumentChange {
+    public func apply(_ encodedChanges: Data) throws(AutomergeError) -> ChangeEvent {
         requireNoTransaction()
         do {
             return try receive { try core.applyEncodedChanges(changes: [UInt8](encodedChanges)) }
@@ -175,14 +177,14 @@ public final class Document {
     }
 
     /// Merges a fork that holds this app's own edits.
-    package func merge(_ fork: Snapshot, origin: DocumentChange.Origin) throws(AutomergeError) -> DocumentChange {
+    package func merge(_ fork: Snapshot, origin: ChangeEvent.Origin) throws(AutomergeError) -> ChangeEvent {
         requireNoTransaction()
         return try receive(origin) { try core.merge(other: fork.core, heads: fork.heads.ffi) }
     }
 
     private func receive(
-        _ origin: DocumentChange.Origin = .remote, _ body: () throws -> Void
-    ) throws(AutomergeError) -> DocumentChange {
+        _ origin: ChangeEvent.Origin = .remote, _ body: () throws -> Void
+    ) throws(AutomergeError) -> ChangeEvent {
         do {
             try body()
         } catch {
@@ -209,7 +211,7 @@ public final class Document {
     @discardableResult
     public func receiveSyncMessage(
         _ message: Data, from peer: SyncState
-    ) throws(AutomergeError) -> DocumentChange {
+    ) throws(AutomergeError) -> ChangeEvent {
         requireNoTransaction()
         return try receive { try core.receiveSyncMessage(state: peer.ffi_state, msg: [UInt8](message)) }
     }
@@ -269,11 +271,11 @@ public final class Document {
     ///
     /// Each call returns a separate stream. It ends when the document goes away. A stream
     /// keeps the changes that you haven't read yet, and each one keeps the document's storage in memory.
-    public func changes() -> AsyncStream<DocumentChange> { observers.stream() }
+    public func events() -> AsyncStream<ChangeEvent> { observers.stream() }
 }
 
 /// What a commit or merge did to a document.
-public struct DocumentChange: Sendable {
+public struct ChangeEvent: Sendable {
     public enum Origin: Hashable, Sendable {
         /// A transaction in this document.
         case local
@@ -297,24 +299,31 @@ public struct DocumentChange: Sendable {
     public func patches() -> [Patch] {
         isEmpty ? [] : core.difference(before: before.ffi, after: after.ffi).map(Patch.init(ffi:))
     }
+
+    /// The steps in one object, and in the objects inside it if `recursive`.
+    public func patches<Kind>(
+        in object: ObjectID<Kind>, recursive: Bool = true
+    ) throws(AutomergeError) -> [Patch] {
+        try snapshot.patches(from: before, in: object, recursive: recursive)
+    }
 }
 
 /// What ``Document/change(message:at:_:)`` did.
 public struct Committed<Result> {
     /// What the closure returned.
     public let result: Result
-    public let change: DocumentChange
+    public let event: ChangeEvent
 }
 
 extension Committed: Sendable where Result: Sendable {}
 
-/// The streams from ``Document/changes()``. A stream can end on any thread, so this has a lock.
+/// The streams from ``Document/events()``. A stream can end on any thread, so this has a lock.
 private final class Observers: @unchecked Sendable {
     private let lock = NSLock()
-    private var continuations: [UUID: AsyncStream<DocumentChange>.Continuation] = [:]
+    private var continuations: [UUID: AsyncStream<ChangeEvent>.Continuation] = [:]
 
-    func stream() -> AsyncStream<DocumentChange> {
-        let (stream, continuation) = AsyncStream.makeStream(of: DocumentChange.self)
+    func stream() -> AsyncStream<ChangeEvent> {
+        let (stream, continuation) = AsyncStream.makeStream(of: ChangeEvent.self)
         let id = UUID()
         lock.withLock { continuations[id] = continuation }
         continuation.onTermination = { [weak self] _ in
@@ -324,8 +333,8 @@ private final class Observers: @unchecked Sendable {
         return stream
     }
 
-    func send(_ change: DocumentChange) {
-        for continuation in lock.withLock({ Array(continuations.values) }) { continuation.yield(change) }
+    func send(_ event: ChangeEvent) {
+        for continuation in lock.withLock({ Array(continuations.values) }) { continuation.yield(event) }
     }
 
     func finish() {

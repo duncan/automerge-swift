@@ -6,7 +6,7 @@ class MarksTestCase: XCTestCase {
         let doc = Document()
         let text = try! doc.change { try $0.makeText("text") }.result
         try! doc.change { try $0.insert("Hello marks", at: 0, in: text) }
-        try! doc.change { try $0.mark(0..<5, "bold", ScalarValue.bool(true), expand: MarkExpansion.none, in: text) }
+        try! doc.change { try $0.mark(0..<5, name: "bold", value: ScalarValue.bool(true), expand: MarkExpansion.none, in: text) }
         let marks = try! doc.snapshot.marks(in: text)
         let expectedMarks = [
             Mark(0..<5, name: "bold", value: ScalarValue.bool(true)),
@@ -17,7 +17,7 @@ class MarksTestCase: XCTestCase {
         let heads = doc.heads
 
         // Now remove the mark
-        try! doc.change { try $0.mark(0..<5, "bold", ScalarValue.null, expand: MarkExpansion.none, in: text) }
+        try! doc.change { try $0.mark(0..<5, name: "bold", value: ScalarValue.null, expand: MarkExpansion.none, in: text) }
         let marksAfterDelete = try! doc.snapshot.marks(in: text)
         XCTAssertEqual(marksAfterDelete.count, 0)
 
@@ -33,7 +33,7 @@ class MarksTestCase: XCTestCase {
 
         // Make the marks on a fork so we can see the marks in patches when we merge
         let fork = doc.snapshot.fork()
-        try! fork.change { try $0.mark(0..<5, "bold", ScalarValue.bool(true), expand: MarkExpansion.none, in: text) }
+        try! fork.change { try $0.mark(0..<5, name: "bold", value: ScalarValue.bool(true), expand: MarkExpansion.none, in: text) }
         let patches = try! doc.merge(fork.snapshot).patches()
         let expectedMarks = [
             Mark(0..<5, name: "bold", value: ScalarValue.bool(true)),
@@ -53,8 +53,8 @@ class MarksTestCase: XCTestCase {
         let doc = Document()
         let textId = try doc.change { try $0.makeText("text") }.result
         try doc.change { try $0.insert("Hello World!", at: 0, in: textId) }
-        try doc.change { try $0.mark(2..<5, "italic", .bool(true), expand: .both, in: textId) }
-        try doc.change { try $0.mark(1..<5, "bold", .bool(true), expand: .both, in: textId) }
+        try doc.change { try $0.mark(2..<5, name: "italic", value: .bool(true), expand: .both, in: textId) }
+        try doc.change { try $0.mark(1..<5, name: "bold", value: .bool(true), expand: .both, in: textId) }
 
         let marks = try doc.snapshot.marks(in: textId)
 

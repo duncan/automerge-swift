@@ -22,8 +22,8 @@ class GetAllTestCase: XCTestCase {
         try! doc.change { try $0.insert(.string("value1"), at: 0, in: list) }
 
         let doc2 = doc.snapshot.fork()
-        try! doc2.change { try $0.set(0, to: .string("value2"), in: list) }
-        try! doc.change { try $0.set(0, to: .string("value3"), in: list) }
+        try! doc2.change { try $0.set(at: 0, to: .string("value2"), in: list) }
+        try! doc.change { try $0.set(at: 0, to: .string("value3"), in: list) }
 
         try! doc.merge(doc2.snapshot)
 
@@ -55,14 +55,14 @@ class GetAllTestCase: XCTestCase {
         try! doc.change { try $0.insert(.string("value1"), at: 0, in: list) }
 
         let doc2 = doc.snapshot.fork()
-        try! doc2.change { try $0.set(0, to: .string("value2"), in: list) }
-        try! doc.change { try $0.set(0, to: .string("value3"), in: list) }
+        try! doc2.change { try $0.set(at: 0, to: .string("value2"), in: list) }
+        try! doc.change { try $0.set(at: 0, to: .string("value3"), in: list) }
 
         try! doc.merge(doc2.snapshot)
 
         let heads = doc.heads
 
-        try! doc.change { try $0.set(0, to: .string("value4"), in: list) }
+        try! doc.change { try $0.set(at: 0, to: .string("value4"), in: list) }
 
         let values = try! Set(doc.snapshot(at: heads).candidates(at: 0, in: list).map(\.value))
         XCTAssertEqual(values, Set([.scalar(.string("value2")), .scalar(.string("value3"))]))

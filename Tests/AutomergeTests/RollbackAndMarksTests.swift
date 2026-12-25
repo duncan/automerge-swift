@@ -22,13 +22,13 @@ import Testing
     let document = Document()
     let text = try document.change { edit in
         let text = try edit.makeText("text", "Hello world")
-        try edit.mark(0 ..< 5, "bold", .bool(true), in: text)
-        try edit.mark(3 ..< 8, "link", .string("x"), in: text)
+        try edit.mark(0 ..< 5, name: "bold", value: .bool(true), in: text)
+        try edit.mark(3 ..< 8, name: "link", value: .string("x"), in: text)
         #expect(try edit.marks(at: 3, in: text) == ["bold": .bool(true), "link": .string("x")])
         return text
     }.result
     let before = document.snapshot
-    try document.change { try $0.unmark(0 ..< 5, "bold", in: text) }
+    try document.change { try $0.unmark(0 ..< 5, name: "bold", in: text) }
     #expect(try before.marks(at: 0, in: text) == ["bold": .bool(true)])
     #expect(try before.marks(at: 4, in: text) == ["bold": .bool(true), "link": .string("x")])
     #expect(try before.marks(at: 7, in: text) == ["link": .string("x")])

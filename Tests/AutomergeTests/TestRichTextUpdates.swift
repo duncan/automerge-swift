@@ -25,8 +25,8 @@ class RichTextUpdatesTestCase: XCTestCase {
 
     func testUnmarkRemovesAMarkFromPartOfItsRange() throws {
         let (doc, text) = try textDocument("abcdefghij")
-        try doc.change { try $0.mark(0..<10, "bold", .bool(true), expand: .after, in: text) }
-        try doc.change { try $0.unmark(4..<10, "bold", expand: .none, in: text) }
+        try doc.change { try $0.mark(0..<10, name: "bold", value: .bool(true), expand: .after, in: text) }
+        try doc.change { try $0.unmark(4..<10, name: "bold", expand: .none, in: text) }
 
         XCTAssertEqual(try doc.snapshot.spans(in: text), [
             .text("abcd", marks: bold),
@@ -36,8 +36,8 @@ class RichTextUpdatesTestCase: XCTestCase {
 
     func testUnmarkInTheMiddleSplitsTheMark() throws {
         let (doc, text) = try textDocument("abcdefghij")
-        try doc.change { try $0.mark(0..<10, "bold", .bool(true), expand: .after, in: text) }
-        try doc.change { try $0.unmark(3..<6, "bold", expand: .none, in: text) }
+        try doc.change { try $0.mark(0..<10, name: "bold", value: .bool(true), expand: .after, in: text) }
+        try doc.change { try $0.unmark(3..<6, name: "bold", expand: .none, in: text) }
 
         XCTAssertEqual(try doc.snapshot.spans(in: text), [
             .text("abc", marks: bold),
@@ -48,18 +48,18 @@ class RichTextUpdatesTestCase: XCTestCase {
 
     func testUnmarkLeavesOtherMarksAlone() throws {
         let (doc, text) = try textDocument("abcdef")
-        try doc.change { try $0.mark(0..<6, "bold", .bool(true), expand: .after, in: text) }
-        try doc.change { try $0.mark(0..<6, "italic", .bool(true), expand: .after, in: text) }
-        try doc.change { try $0.unmark(0..<6, "italic", expand: .none, in: text) }
+        try doc.change { try $0.mark(0..<6, name: "bold", value: .bool(true), expand: .after, in: text) }
+        try doc.change { try $0.mark(0..<6, name: "italic", value: .bool(true), expand: .after, in: text) }
+        try doc.change { try $0.unmark(0..<6, name: "italic", expand: .none, in: text) }
 
         XCTAssertEqual(try doc.snapshot.spans(in: text), [.text("abcdef", marks: bold)])
     }
 
     func testUnmarkingTextWithoutTheMarkChangesNothing() throws {
         let (doc, text) = try textDocument("abcdef")
-        try doc.change { try $0.mark(0..<3, "bold", .bool(true), expand: .none, in: text) }
-        try doc.change { try $0.unmark(3..<6, "bold", expand: .none, in: text) }
-        try doc.change { try $0.unmark(0..<6, "italic", expand: .none, in: text) }
+        try doc.change { try $0.mark(0..<3, name: "bold", value: .bool(true), expand: .none, in: text) }
+        try doc.change { try $0.unmark(3..<6, name: "bold", expand: .none, in: text) }
+        try doc.change { try $0.unmark(0..<6, name: "italic", expand: .none, in: text) }
 
         XCTAssertEqual(try doc.snapshot.spans(in: text), [
             .text("abc", marks: bold),
@@ -69,11 +69,11 @@ class RichTextUpdatesTestCase: XCTestCase {
 
     func testUnmarkMergesWithAPeersEdits() throws {
         let (doc, text) = try textDocument("abcdef")
-        try doc.change { try $0.mark(0..<6, "bold", .bool(true), expand: .after, in: text) }
+        try doc.change { try $0.mark(0..<6, name: "bold", value: .bool(true), expand: .after, in: text) }
 
         let peer = doc.snapshot.fork()
         try peer.change { try $0.insert("X", at: 0, in: text) }
-        try doc.change { try $0.unmark(3..<6, "bold", expand: .none, in: text) }
+        try doc.change { try $0.unmark(3..<6, name: "bold", expand: .none, in: text) }
         try doc.merge(peer.snapshot)
 
         XCTAssertEqual(try doc.snapshot.string(of: text), "Xabcdef")
@@ -83,10 +83,10 @@ class RichTextUpdatesTestCase: XCTestCase {
 
     func testUnmarkRejectsARangeOutOfBounds() throws {
         let (doc, text) = try textDocument("abc")
-        try doc.change { try $0.mark(0..<3, "bold", .bool(true), expand: .none, in: text) }
-        assertThrowsDocError(try doc.change { try $0.unmark(0..<4, "bold", expand: .none, in: text) })
-        assertThrowsDocError(try doc.change { try $0.unmark(4..<4, "bold", expand: .none, in: text) })
-        assertThrowsDocError(try doc.change { try $0.unmark(0..<(.max), "bold", expand: .none, in: text) })
+        try doc.change { try $0.mark(0..<3, name: "bold", value: .bool(true), expand: .none, in: text) }
+        assertThrowsDocError(try doc.change { try $0.unmark(0..<4, name: "bold", expand: .none, in: text) })
+        assertThrowsDocError(try doc.change { try $0.unmark(4..<4, name: "bold", expand: .none, in: text) })
+        assertThrowsDocError(try doc.change { try $0.unmark(0..<(.max), name: "bold", expand: .none, in: text) })
         XCTAssertEqual(try doc.snapshot.spans(in: text), [.text("abc", marks: bold)], "A rejected unmark changes nothing")
     }
 
@@ -99,7 +99,7 @@ class RichTextUpdatesTestCase: XCTestCase {
         XCTAssertEqual(try doc.snapshot.position(of: after, in: text), 1)
         XCTAssertEqual(try doc.snapshot.position(of: before, in: text), 1)
 
-        try doc.change { try $0.replace(1..<2, in: text) }
+        try doc.change { try $0.remove(1..<2, from: text) }
         XCTAssertEqual(try doc.snapshot.string(of: text), "AC")
         XCTAssertEqual(try doc.snapshot.position(of: after, in: text), 1, "An after cursor moves to C")
         XCTAssertEqual(try doc.snapshot.position(of: before, in: text), 0, "A before cursor moves to A")
@@ -108,7 +108,7 @@ class RichTextUpdatesTestCase: XCTestCase {
     func testTheDefaultCursorMovesAfter() throws {
         let (doc, text) = try textDocument("ABC")
         let cursor = try doc.snapshot.cursor(at: 1, in: text)
-        try doc.change { try $0.replace(1..<2, in: text) }
+        try doc.change { try $0.remove(1..<2, from: text) }
         XCTAssertEqual(try doc.snapshot.position(of: cursor, in: text), 1)
     }
 
@@ -127,7 +127,7 @@ class RichTextUpdatesTestCase: XCTestCase {
         let after = try doc.snapshot.cursor(at: 1, in: text, bias: .after)
         let before = try doc.snapshot.cursor(at: 1, in: text, bias: .before)
 
-        try doc.change { try $0.replace(0..<3, in: text) }
+        try doc.change { try $0.remove(0..<3, from: text) }
         try doc.change { try $0.insert("new", at: 0, in: text) }
         XCTAssertEqual(try doc.snapshot.position(of: after, in: text), 3, "No later element is left, so it's at the end")
         XCTAssertEqual(try doc.snapshot.position(of: before, in: text), 0, "No earlier element is left, so it's at the start")
@@ -152,7 +152,7 @@ class RichTextUpdatesTestCase: XCTestCase {
         let after = try doc.snapshot(at: heads).cursor(at: 1, in: text, bias: .after)
         XCTAssertEqual(try doc.snapshot.position(of: before, in: text), 3, "Position 1 at the earlier heads was B")
 
-        try doc.change { try $0.replace(3..<4, in: text) }
+        try doc.change { try $0.remove(3..<4, from: text) }
         XCTAssertEqual(try doc.snapshot.string(of: text), "ZZAC")
         XCTAssertEqual(try doc.snapshot.position(of: before, in: text), 2)
         XCTAssertEqual(try doc.snapshot.position(of: after, in: text), 3)
@@ -272,7 +272,7 @@ class RichTextUpdatesTestCase: XCTestCase {
 
     func testUpdateSpansWithTheCurrentSpansChangesNothing() throws {
         let (doc, text) = try textDocument("Hello world")
-        try doc.change { try $0.mark(0..<5, "bold", .bool(true), expand: .after, in: text) }
+        try doc.change { try $0.mark(0..<5, name: "bold", value: .bool(true), expand: .after, in: text) }
         try doc.change { try $0.insertBlock(["type": .scalar(.string("paragraph"))], at: 0, in: text) }
         let spans = try doc.snapshot.spans(in: text)
         let heads = doc.heads

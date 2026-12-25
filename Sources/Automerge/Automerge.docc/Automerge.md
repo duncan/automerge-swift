@@ -80,7 +80,7 @@ The core is written in [Rust](https://github.com/automerge/automerge), and docum
 
 ### Following changes
 
-- ``DocumentChange``
+- ``ChangeEvent``
 - ``Committed``
 - ``Patch``
 - ``PathElement``

@@ -22,9 +22,6 @@ public struct Snapshot: DocumentReader, Sendable {
 
     @_spi(AutomergeInternals) public var _source: ReaderSource { ReaderSource(core: core, heads: heads.ffi) }
 
-    /// The units that positions in text count in. ``save()`` doesn't store it.
-    public var textEncoding: TextEncoding { core.textEncoding().textEncoding }
-
     // MARK: Copies
 
     /// Makes a document with the same history up to this version, and its own actor. Its author is the one that the

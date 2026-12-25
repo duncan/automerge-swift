@@ -28,7 +28,7 @@ final class CursorExchangeTests: XCTestCase {
             let copy = try Document(doc.snapshot.save())
             try copy.change { try $0.insert("ZZ", at: 0, in: text) }
             XCTAssertEqual(try copy.snapshot.position(of: restored, in: text), 3)
-            try copy.change { try $0.replace(3..<4, in: text) }
+            try copy.change { try $0.remove(3..<4, from: text) }
             XCTAssertEqual(try copy.snapshot.position(of: restored, in: text), move == .before ? 2 : 3)
         }
     }
@@ -60,14 +60,14 @@ final class CursorExchangeTests: XCTestCase {
     /// core arrives as an error too, so tell them apart.
     func testAnyCursorIsSafeToLookUpInAnyObject() throws {
         let (doc, text) = try textDocument("ABC")
-        try doc.change { try $0.mark(0..<2, "bold", .bool(true), expand: .both, in: text) }
+        try doc.change { try $0.mark(0..<2, name: "bold", value: .bool(true), expand: .both, in: text) }
         _ = try doc.change { try $0.insertBlock(at: 1, in: text) }.result
         let list = try doc.change { try $0.makeList("list") }.result
         try doc.change { try $0.insert(.counter(1), at: 0, in: list) }
         try doc.change { try $0.increment(at: 0, by: 2, in: list) }
         let past = doc.heads
         try doc.change { try $0.remove(at: 0, from: list) }
-        try doc.change { try $0.replace(0..<2, in: text) }
+        try doc.change { try $0.remove(0..<2, from: text) }
 
         func position(_ string: String, _ length: Int, _ lookUp: () throws -> Int) {
             do {

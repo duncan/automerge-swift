@@ -20,14 +20,14 @@ import Testing
 
 @Test func aVersionLeavesOutChangesThatOthersInclude() throws {
     let document = Document()
-    let first = try document.change { try $0.set("a", to: 1) }.change.after
-    let second = try document.change { try $0.set("a", to: 2) }.change.after
+    let first = try document.change { try $0.set("a", to: 1) }.event.after
+    let second = try document.change { try $0.set("a", to: 2) }.event.after
     let both = Heads(first.hashes.union(second.hashes))
     #expect(try document.snapshot(at: both).heads == second)
     #expect(try document.snapshot.snapshot(at: both).heads == second)
 
     let fork = try document.snapshot(at: first).fork()
-    let other = try fork.change { try $0.set("b", to: 1) }.change.after
+    let other = try fork.change { try $0.set("b", to: 1) }.event.after
     try document.merge(fork.snapshot)
     let concurrent = Heads(second.hashes.union(other.hashes))
     #expect(try document.snapshot(at: Heads(concurrent.hashes.union(first.hashes))).heads == concurrent)
@@ -56,9 +56,9 @@ import Testing
 @Test func aVersionsChangesNameItsAuthors() throws {
     let (alice, bob) = (AuthorID(uuid: UUID()), AuthorID(uuid: UUID()))
     let document = Document(author: alice)
-    let first = try document.change { try $0.set("a", to: 1) }.change.after
+    let first = try document.change { try $0.set("a", to: 1) }.event.after
     document.author = bob
-    let hash = try #require(try document.change { try $0.set("a", to: 2) }.change.after.hashes.first)
+    let hash = try #require(try document.change { try $0.set("a", to: 2) }.event.after.hashes.first)
     #expect(Set(document.authors) == [alice, bob])
     #expect(Set(try document.snapshot.changes().compactMap(\.author)) == [alice, bob])
     #expect(Set(try document.snapshot(at: first).changes().compactMap(\.author)) == [alice])

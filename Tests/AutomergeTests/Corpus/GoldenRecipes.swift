@@ -105,7 +105,7 @@ private func time(_ offset: TimeInterval = 0) -> Date {
         try edit.remove("removed", from: config)
         try edit.remove(at: 1, from: items)
         try edit.replace(3..<4, with: [.string("epsilon"), .int(-1)], in: items)
-        try edit.set(0, to: "ALPHA", in: items)
+        try edit.set(at: 0, to: "ALPHA", in: items)
     }
     return doc
 }
@@ -123,15 +123,15 @@ private func time(_ offset: TimeInterval = 0) -> Date {
         // Replace "world" with "wide wo\u{301}rld" (combining acute accent).
         try edit.replace(9..<14, with: "wide wo\u{301}rld", in: text)
         try edit.insert("¡", at: 0, in: text)
-        try edit.mark(1..<6, "bold", .bool(true), expand: .none, in: text)
-        try edit.mark(7..<9, "flag", .string("GB"), expand: .both, in: text)
-        try edit.mark(10..<14, "italic", .bool(true), expand: .before, in: text)
-        try edit.mark(15..<21, "link", .string("https://automerge.org/"), expand: .after, in: text)
-        try edit.mark(1..<4, "size", .int(12), expand: .none, in: text)
+        try edit.mark(1..<6, name: "bold", value: .bool(true), expand: .none, in: text)
+        try edit.mark(7..<9, name: "flag", value: .string("GB"), expand: .both, in: text)
+        try edit.mark(10..<14, name: "italic", value: .bool(true), expand: .before, in: text)
+        try edit.mark(15..<21, name: "link", value: .string("https://automerge.org/"), expand: .after, in: text)
+        try edit.mark(1..<4, name: "size", value: .int(12), expand: .none, in: text)
     }
 
     try doc.change(message: "unmark and update", at: time(120)) { edit in
-        try edit.mark(1..<4, "size", .null, expand: .none, in: text)
+        try edit.mark(1..<4, name: "size", value: .null, expand: .none, in: text)
         try edit.update(text, to: "¡Hello 🇬🇧 wide wo\u{301}rld 👨‍👨‍👧‍👦!?")
     }
     return doc
@@ -162,7 +162,7 @@ private func time(_ offset: TimeInterval = 0) -> Date {
         // Inserts at the same index both survive, in a deterministic order.
         try edit.insert("from D4", at: 1, in: list)
         // The same list element set to different values.
-        try edit.set(0, to: "first from D4", in: list)
+        try edit.set(at: 0, to: "first from D4", in: list)
         // A deleted map racing an edit inside it.
         try edit.remove("doomed")
         // Concurrent text inserts at the same position.
@@ -174,7 +174,7 @@ private func time(_ offset: TimeInterval = 0) -> Date {
         try edit.set("title", to: 42)
         try edit.increment("count", by: 4)
         try edit.insert("from E5", at: 1, in: list)
-        try edit.set(0, to: "first from E5", in: list)
+        try edit.set(at: 0, to: "first from E5", in: list)
         try edit.set("value", to: 2, in: doomed)
         try edit.insert("E", at: 1, in: text)
         try edit.set("shape", to: "circle")

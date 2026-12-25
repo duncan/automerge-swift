@@ -125,7 +125,7 @@ final class RemainingCoreAPITests: XCTestCase {
         XCTAssertEqual(try earlier.snapshot.string(of: text), "Hello world")
         let edited = try earlier.change(message: "Punctuated", at: Date(timeIntervalSince1970: 5)) {
             try $0.insert(",", at: 5, in: text)
-        }.change.after
+        }.event.after
         try doc.merge(earlier.snapshot)
         XCTAssertEqual(try doc.snapshot.string(of: text), "Oh. Hello, world")
         XCTAssertEqual(try doc.snapshot(at: edited).string(of: text), "Hello, world")
@@ -155,7 +155,7 @@ final class RemainingCoreAPITests: XCTestCase {
         try doc.change { try $0.insert("🌊!", at: 0, in: text) }
         let earlier = try doc.snapshot(at: doc.heads).fork()
         XCTAssertEqual(earlier.textEncoding, .utf16)
-        let edited = try earlier.change { try $0.replace(2 ..< 3, with: "?", in: text) }.change.after
+        let edited = try earlier.change { try $0.replace(2 ..< 3, with: "?", in: text) }.event.after
         try doc.merge(earlier.snapshot)
         XCTAssertEqual(try doc.snapshot.string(of: text), "🌊?")
         let change = try XCTUnwrap(edited.hashes.first.flatMap { doc.change(with: $0) })

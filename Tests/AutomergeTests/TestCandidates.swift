@@ -59,14 +59,14 @@ class CandidatesTestCase: XCTestCase {
         try doc.change { try $0.insert(.int(0), at: 0, in: list) }
         let start = doc.heads
         let other = try fork(doc, actor: 0xBB)
-        try doc.change { try $0.set(0, to: .int(1), in: list) }
+        try doc.change { try $0.set(at: 0, to: .int(1), in: list) }
         let map = try other.change { edit in
-            try edit.set(0, to: .map([:]), in: list)
+            try edit.set(at: 0, to: .map([:]), in: list)
             return try edit[0, in: list]
         }.result
         try doc.merge(other.snapshot)
         let conflicted = doc.heads
-        try doc.change { try $0.set(0, to: .int(3), in: list) }
+        try doc.change { try $0.set(at: 0, to: .int(3), in: list) }
         try doc.change { try $0.set("key", to: .int(4)) }
 
         XCTAssertEqual(try doc.snapshot.candidates(at: 0, in: list).map(\.value), [.scalar(.int(3))])

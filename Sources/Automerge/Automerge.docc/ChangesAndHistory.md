@@ -15,16 +15,16 @@ let earlier = try document.snapshot(at: before)
 
 ``Document/snapshot(at:)`` throws ``AutomergeError/unknownHeads`` if the document doesn't have that version. To edit from an earlier version, fork its snapshot and merge the fork back.
 
-``Snapshot/changes(since:)`` lists the changes in a version, with the actor, author, message and date of each.
+``Snapshot/changes(since:)`` lists the changes in a version, with the actor, author, message and date of each. A change made with `at: nil` has no date.
 
 ## What changed
 
 ``Snapshot/patches(from:)`` compares two versions. Each ``Patch`` names an object and says what happened to it. Apply them in order: positions in each patch are the ones after the patches before it.
 
-Everything that changes a document returns a ``DocumentChange``, with the heads before and after and the patches. To follow every change that a document gets, use ``Document/changes()``:
+Everything that changes a document returns a ``ChangeEvent``, with the heads before and after and the patches. To follow every change that a document gets, use ``Document/events()``:
 
 ```swift
-for await change in document.changes() where change.origin == .remote {
+for await change in document.events() where change.origin == .remote {
     show(change.patches())
 }
 ```

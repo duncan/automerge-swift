@@ -146,17 +146,17 @@ import Testing
     }
 
     @Test func eachChangeIsObservedOnce() async throws {
-        var stream: AsyncStream<DocumentChange>?
+        var stream: AsyncStream<ChangeEvent>?
         do {
             let watched = Document()
-            stream = watched.changes()
+            stream = watched.events()
             try watched.change { try $0.set("a", to: 1) }
             watched.change { _ in }
             _ = try? watched.change { try $0.set("a", to: 9); throw Stop() }
             try document.change { try $0.set("b", to: 2) }
             try watched.merge(document.snapshot)
         }
-        var seen: [DocumentChange] = []
+        var seen: [ChangeEvent] = []
         for await change in try #require(stream) { seen.append(change) }
         #expect(seen.map(\.origin) == [.local, .remote])
         #expect(seen.first?.after == seen.last?.before)

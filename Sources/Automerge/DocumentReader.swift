@@ -37,6 +37,9 @@ extension DocumentReader where Self: ~Copyable {
 }
 
 extension DocumentReader where Self: ~Copyable {
+    /// The units that positions in text count in. The document's data doesn't store this.
+    public var textEncoding: TextEncoding { _source.core.textEncoding().textEncoding }
+
     // MARK: Maps
 
     /// The value at a key, or `nil` if there isn't one. If values conflict, this is the one that every copy picks.
@@ -214,7 +217,8 @@ extension DocumentReader where Self: ~Copyable {
 
     /// A cursor that stays with the element at a position as others edit around it.
     ///
-    /// At or past the end, this gives a cursor that stays at the end as the object grows. It doesn't throw.
+    /// At or past the end, this gives ``Cursor/end``, which stays at the end as the object grows. It doesn't throw. At 0,
+    /// it stays with the first element. For the start whatever is inserted there, use ``Cursor/start``.
     ///
     /// - Parameter bias: Where the cursor goes if its element is deleted: to the element before or after it.
     public func cursor<Kind: SequenceObject>(

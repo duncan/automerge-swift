@@ -64,7 +64,7 @@ enum CorpusDump {
                 return .object([
                     "actor": .string(change.actorID.description.lowercased()),
                     "message": change.message.map(JSONValue.string) ?? .null,
-                    "time": .int(Int64(change.timestamp.timeIntervalSince1970)),
+                    "time": .int(Int64(change.timestamp?.timeIntervalSince1970 ?? 0)),
                     "deps": .int(Int64(change.deps.count)),
                 ])
             }),

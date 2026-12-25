@@ -33,11 +33,11 @@ final class MemoryLeakTests: XCTestCase {
 
     func testAnObservedDocumentIsFreed() async throws {
         weak var freed: Document?
-        var changes: AsyncStream<DocumentChange>?
+        var changes: AsyncStream<ChangeEvent>?
         do {
             let doc = Document()
             freed = doc
-            changes = doc.changes()
+            changes = doc.events()
             try doc.change { try $0.set("key", to: .string("value")) }
         }
         XCTAssertNil(freed, "An observer doesn't keep the document")
@@ -48,11 +48,11 @@ final class MemoryLeakTests: XCTestCase {
 
     func testAChangeAndASnapshotDontKeepTheDocument() throws {
         weak var freed: Document?
-        var kept: (Snapshot, DocumentChange)?
+        var kept: (Snapshot, ChangeEvent)?
         do {
             let doc = Document()
             freed = doc
-            let change = try doc.change { try $0.set("key", to: .string("value")) }.change
+            let change = try doc.change { try $0.set("key", to: .string("value")) }.event
             kept = (doc.snapshot, change)
         }
         XCTAssertNil(freed)

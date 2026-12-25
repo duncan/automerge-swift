@@ -36,7 +36,7 @@ Read a version of the document through a ``Snapshot``. It doesn't change when th
 ```swift
 let snapshot = document.snapshot
 try snapshot.string(of: title)    // "Groceries for Friday"
-try snapshot["done"]              // .scalar(.bool(false))
+try snapshot["done"]?.boolValue   // false
 try snapshot.contents(of: tasks)  // ["Milk", "Eggs", "Bread"]
 ```
 

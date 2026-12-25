@@ -23,6 +23,11 @@ typealias FfiCursorBias = AutomergeUniffi.MoveCursor
 /// it gives a position in any object.
 public struct Cursor: Equatable, Hashable, Sendable {
     var bytes: [UInt8]
+
+    /// The start of any list or text, before anything that's inserted there later.
+    public static let start = Cursor("s")!
+    /// The end of any list or text, after anything that's appended later.
+    public static let end = Cursor("e")!
 }
 
 extension Cursor: LosslessStringConvertible {

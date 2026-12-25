@@ -132,7 +132,7 @@ struct RandomEditor {
             let index = random.below(length)
             let value = randomScalar()
             log.append("\(name): set \(list)[\(index)] = \(value)")
-            try doc.set(index, to: .scalar(value), in: list)
+            try doc.set(at: index, to: .scalar(value), in: list)
         case 7 where length > 0:
             let index = random.below(length)
             log.append("\(name): remove \(list)[\(index)]")
@@ -144,7 +144,7 @@ struct RandomEditor {
                 try doc.increment(at: index, in: list)
             } else {
                 log.append("\(name): set \(list)[\(index)] = counter 1")
-                try doc.set(index, to: .counter(1), in: list)
+                try doc.set(at: index, to: .counter(1), in: list)
             }
         default:
             let delete = random.below(min(3, length - index) + 1)
@@ -170,7 +170,7 @@ struct RandomEditor {
             let expand = random.pick([MarkExpansion.none, .before, .after, .both])
             let value: ScalarValue = random.chance(20) ? .null : random.pick([.bool(true), .string("v")])
             log.append("\(name): mark \(text)[\(start)..<\(end)] \(markName) = \(value) expand \(expand)")
-            try doc.mark(start ..< end, markName, value, expand: expand, in: text)
+            try doc.mark(start ..< end, name: markName, value: value, expand: expand, in: text)
         default:
             let value = random.pick(Self.strings) + random.pick(Self.strings)
             log.append("\(name): update \(text) = \(value.debugDescription)")

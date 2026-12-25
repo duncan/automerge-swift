@@ -22,7 +22,7 @@ class TimestampRangeTests: XCTestCase {
                 { try doc.change { try $0.set("date", to: .scalar(value)) } },
                 { try doc.change { try $0.insert(.scalar(value), at: 0, in: list) } },
                 { try doc.change { try $0.replace(0..<0, with: [.int(1), value], in: list) } },
-                { try doc.change { try $0.mark(0..<2, "date", value, expand: .none, in: text) } },
+                { try doc.change { try $0.mark(0..<2, name: "date", value: value, expand: .none, in: text) } },
                 { _ = try doc.change { try $0.insertBlock(["dates": .list([.scalar(value)])], at: 0, in: text) } },
                 { try doc.change { try $0.update(text, to: [.text("bye", marks: ["date": value])]) } },
             ]
@@ -39,18 +39,17 @@ class TimestampRangeTests: XCTestCase {
     func testACommitTimestampThatDoesNotFitIsLeftOut() throws {
         for date in [1e20, -1e20, .infinity, -.infinity, .nan].map(Date.init(timeIntervalSince1970:)) {
             let doc = Document()
-            let none = Date(timeIntervalSince1970: 0)
 
             let empty = doc.addEmptyChange(at: date)
-            XCTAssertEqual(try empty.snapshot.changes().last?.timestamp, none)
+            XCTAssertNil(try XCTUnwrap(empty.snapshot.changes().last).timestamp)
 
-            let edited = try doc.change(at: date) { try $0.set("a", to: 1) }.change
-            XCTAssertEqual(try edited.snapshot.changes().last?.timestamp, none)
+            let edited = try doc.change(at: date) { try $0.set("a", to: 1) }.event
+            XCTAssertNil(try XCTUnwrap(edited.snapshot.changes().last).timestamp)
 
             var transaction = doc.begin()
             try transaction.set("a", to: 2)
             let committed = transaction.commit(at: date)
-            XCTAssertEqual(try committed.snapshot.changes().last?.timestamp, none)
+            XCTAssertNil(try XCTUnwrap(committed.snapshot.changes().last).timestamp)
         }
     }
 

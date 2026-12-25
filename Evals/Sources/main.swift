@@ -50,7 +50,7 @@ struct Adapter {
     }
 
     // The patches, when the request asks for them.
-    private func answer(_ r: JSON, _ change: DocumentChange) throws -> Any {
+    private func answer(_ r: JSON, _ change: ChangeEvent) throws -> Any {
         r["patches"] == nil ? NSNull() : try packed(change.patches())
     }
 

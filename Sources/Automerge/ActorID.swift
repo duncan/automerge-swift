@@ -36,8 +36,8 @@ public struct ActorID: Equatable, Hashable, Sendable {
 }
 
 extension ActorID: CustomStringConvertible {
-    /// A hex-encoded string that represents the bytes of the actor ID.
+    /// The lowercase hex form of the bytes of the actor ID.
     public var description: String {
-        data.map { String(format: "%02hhX", $0) }.joined()
+        data.map { hex($0) }.joined()
     }
 }

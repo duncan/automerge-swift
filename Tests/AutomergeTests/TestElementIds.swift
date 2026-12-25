@@ -38,7 +38,7 @@ class ElementIDsTestCase: XCTestCase {
         let positions = try inserted.compactMap { try doc.snapshot.position(of: $0, in: text) }
         XCTAssertEqual(positions, [7, 8, 11, 12, 13])
         for position in positions.reversed() {
-            try doc.change { try $0.replace(position..<(position + 1), in: text) }
+            try doc.change { try $0.remove(position..<(position + 1), from: text) }
         }
         XCTAssertEqual(try doc.snapshot.string(of: text), "Notes: XY")
     }
@@ -85,10 +85,10 @@ class ElementIDsTestCase: XCTestCase {
         try doc.change { try $0.insert("abc", at: 0, in: text) }
         let ids = try doc.snapshot.elementIDs(0 ..< 3, in: text)
 
-        try doc.change { try $0.replace(1..<2, in: text) }
+        try doc.change { try $0.remove(1..<2, from: text) }
         XCTAssertEqual(try ids.map { try doc.snapshot.position(of: $0, in: text) }, [0, nil, 1])
 
-        try doc.change { try $0.replace(1..<2, in: text) }
+        try doc.change { try $0.remove(1..<2, from: text) }
         XCTAssertEqual(try ids.map { try doc.snapshot.position(of: $0, in: text) }, [0, nil, nil])
     }
 
@@ -103,7 +103,7 @@ class ElementIDsTestCase: XCTestCase {
         XCTAssertEqual(try ids.map { try doc.snapshot.position(of: $0, in: list) }, [1, 2, 3])
 
         // Setting a new value at an index gives that element a new identifier.
-        try doc.change { try $0.set(2, to: .int(20), in: list) }
+        try doc.change { try $0.set(at: 2, to: .int(20), in: list) }
         XCTAssertNil(try doc.snapshot.position(of: ids[1], in: list))
         let replaced = try XCTUnwrap(doc.snapshot.elementIDs(2 ..< 3, in: list).first)
         XCTAssertNotEqual(replaced, ids[1])

@@ -42,9 +42,9 @@ public struct Transaction: DocumentReader, ~Copyable {
     ///
     /// - Parameters:
     ///   - message: A note to store with the change.
-    ///   - date: When the change was made. It's stored in seconds.
+    ///   - date: When the change was made, stored in seconds, or `nil` to leave it out.
     @discardableResult
-    public consuming func commit(message: String? = nil, at date: Date = Date()) -> DocumentChange {
+    public consuming func commit(message: String? = nil, at date: Date? = Date()) -> ChangeEvent {
         requireOwner()
         isFinished = true
         document.core.commitWith(msg: message, time: changeTime(date))
@@ -179,7 +179,7 @@ extension Transaction {
 extension Transaction {
     /// Replaces the element at a position.
     public mutating func set(
-        _ index: Int, to value: AutomergeValue, in list: ListID
+        at index: Int, to value: AutomergeValue, in list: ListID
     ) throws(AutomergeError) {
         _ = try put(value, index, list, insert: false)
     }
@@ -225,7 +225,7 @@ extension Transaction {
 
     /// Replaces a range of elements with scalars. The numbers of old and new elements can differ.
     public mutating func replace(
-        _ range: Range<Int>, with values: [ScalarValue] = [], in list: ListID
+        _ range: Range<Int>, with values: [ScalarValue], in list: ListID
     ) throws(AutomergeError) {
         let start = try offset(range.lowerBound)
         let count = try count(of: list)
@@ -237,6 +237,10 @@ extension Transaction {
     public mutating func remove(at index: Int, from list: ListID) throws(AutomergeError) {
         let index = try offset(index)
         try edit { try $0.deleteInList(obj: list.bytes, index: index) }
+    }
+
+    public mutating func remove(_ range: Range<Int>, from list: ListID) throws(AutomergeError) {
+        try replace(range, with: [], in: list)
     }
 
     /// Adds to a counter in a list. Increments that people make at the same time all count.
@@ -259,12 +263,12 @@ extension Transaction {
 // MARK: - Text
 
 extension Transaction {
-    /// Replaces a range of text. An empty range inserts, and an empty string deletes.
+    /// Replaces a range of text. An empty range inserts.
     ///
     /// Throws ``AutomergeError/insideCharacter`` if the range starts or ends inside a character, as it can in UTF-8 and
     /// UTF-16.
     public mutating func replace(
-        _ range: Range<Int>, with string: String = "", in text: TextID
+        _ range: Range<Int>, with string: String, in text: TextID
     ) throws(AutomergeError) {
         let start = try offset(range.lowerBound)
         // The engine cuts a deletion to the end of the text.
@@ -277,6 +281,14 @@ extension Transaction {
     public mutating func insert(_ string: String, at index: Int, in text: TextID) throws(AutomergeError) {
         let start = try offset(index)
         try edit { try $0.spliceText(obj: text.bytes, start: start, delete: 0, chars: string) }
+    }
+
+    public mutating func append(_ string: String, to text: TextID) throws(AutomergeError) {
+        try insert(string, at: count(of: text), in: text)
+    }
+
+    public mutating func remove(_ range: Range<Int>, from text: TextID) throws(AutomergeError) {
+        try replace(range, with: "", in: text)
     }
 
     /// Makes the text match a string, changing only the characters that differ.
@@ -305,7 +317,7 @@ extension Transaction {
 
     /// Puts a named value on a range of text, replacing that name's value there.
     public mutating func mark(
-        _ range: Range<Int>, _ name: String, _ value: ScalarValue,
+        _ range: Range<Int>, name: String, value: ScalarValue,
         expand: MarkExpansion = .after, in text: TextID
     ) throws(AutomergeError) {
         let (start, end) = try (offset(range.lowerBound), offset(range.upperBound))
@@ -317,7 +329,7 @@ extension Transaction {
 
     /// Removes a mark from a range of text.
     public mutating func unmark(
-        _ range: Range<Int>, _ name: String, expand: MarkExpansion = .none, in text: TextID
+        _ range: Range<Int>, name: String, expand: MarkExpansion = .none, in text: TextID
     ) throws(AutomergeError) {
         let (start, end) = try (offset(range.lowerBound), offset(range.upperBound))
         try edit { try $0.unmark(obj: text.bytes, start: start, end: end, expand: expand.ffi, name: name) }
@@ -349,7 +361,12 @@ extension Transaction {
     }
 }
 
-/// The seconds since 1970 to store as a change's time, or 0, which means no time, if they don't fit.
-func changeTime(_ date: Date) -> Int64 {
-    Int64(exactly: date.timeIntervalSince1970.rounded(.towardZero)) ?? 0
+/// The seconds since 1970 to store as a change's time. Automerge stores 0 for a change without a date, and a date that
+/// doesn't fit is left out too.
+func changeTime(_ date: Date?) -> Int64 {
+    date.flatMap { Int64(exactly: $0.timeIntervalSince1970.rounded(.towardZero)) } ?? 0
+}
+
+func changeDate(_ time: Int64) -> Date? {
+    time == 0 ? nil : Date(timeIntervalSince1970: TimeInterval(time))
 }

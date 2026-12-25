@@ -17,7 +17,7 @@ class AuthorsTestCase: XCTestCase {
     func testAnAuthorIDCantBeEmpty() {
         XCTAssertNil(AuthorID(data: Data()))
         XCTAssertEqual(alice.data, Data("alice".utf8))
-        XCTAssertEqual(alice.description, "616C696365")
+        XCTAssertEqual(alice.description, "616c696365")
     }
 
     func testADocumentHasNoAuthorUntilOneIsSet() throws {

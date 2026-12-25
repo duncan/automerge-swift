@@ -10,10 +10,10 @@ struct Stop: Error {}
     @Test func changeReturnsTheResultAndWhatChanged() throws {
         let before = document.heads
         let committed = try document.change { try $0.makeText("body", "hello") }
-        #expect(committed.change.before == before)
-        #expect(committed.change.after == document.heads)
+        #expect(committed.event.before == before)
+        #expect(committed.event.after == document.heads)
         #expect(try document.snapshot.string(of: committed.result) == "hello")
-        #expect(committed.change.patches().map(\.object) == [AnyObjectID(.root), AnyObjectID(committed.result)])
+        #expect(committed.event.patches().map(\.object) == [AnyObjectID(.root), AnyObjectID(committed.result)])
     }
 
     @Test func changeStoresItsMessageAndDate() throws {
@@ -25,7 +25,7 @@ struct Stop: Error {}
     }
 
     @Test func aChangeWithoutEditsIsEmpty() {
-        let change = document.change { _ in }.change
+        let change = document.change { _ in }.event
         #expect(change.isEmpty)
         #expect(change.patches().isEmpty)
         #expect(document.heads.isEmpty)
@@ -187,9 +187,9 @@ struct Stop: Error {}
             let far = Date(timeIntervalSince1970: 1e300)
             #expect(throws: AutomergeError.dateOutOfRange) { try edit.set("date", to: .timestamp(far)) }
             #expect(throws: AutomergeError.dateOutOfRange) { try edit.insertBlock(["d": .timestamp(far)], at: 0, in: body) }
-            #expect(throws: AutomergeError.indexOutOfRange) { try edit.replace(2 ..< 9, in: body) }
-            #expect(throws: AutomergeError.indexOutOfRange) { try edit.replace(-1 ..< 1, in: body) }
-            #expect(throws: AutomergeError.indexOutOfRange) { try edit.mark(1 ..< 9, "bold", .bool(true), in: body) }
+            #expect(throws: AutomergeError.indexOutOfRange) { try edit.remove(2 ..< 9, from: body) }
+            #expect(throws: AutomergeError.indexOutOfRange) { try edit.remove(-1 ..< 1, from: body) }
+            #expect(throws: AutomergeError.indexOutOfRange) { try edit.mark(1 ..< 9, name: "bold", value: .bool(true), in: body) }
             #expect(throws: AutomergeError.notACounter) { try edit.increment("before") }
             #expect(throws: AutomergeError.wrongObjectType) { try edit.removeBlock(at: 0, from: body) }
             try edit.set("after", to: true)
@@ -225,7 +225,7 @@ struct Stop: Error {}
             let list = try edit.makeList("l", ["a", "b"])
             try edit.append("d", to: list)
             try edit.insert("c", at: 2, in: list)
-            try edit.set(0, to: "A", in: list)
+            try edit.set(at: 0, to: "A", in: list)
             try edit.remove(at: 1, from: list)
             try edit.replace(1 ..< 2, with: [.int(1), .int(2)], in: list)
             let map = try edit.insertMap(["k": 1], at: 0, in: list)
@@ -243,7 +243,7 @@ struct Stop: Error {}
         let body = try document.change { edit in
             let body = try edit.makeText("body", "ab")
             try edit.insertBlock(["type": "paragraph"], at: 0, in: body)
-            try edit.mark(1 ..< 2, "bold", .bool(true), expand: .none, in: body)
+            try edit.mark(1 ..< 2, name: "bold", value: .bool(true), expand: .none, in: body)
             return body
         }.result
         #expect(try document.snapshot.spans(in: body) == [

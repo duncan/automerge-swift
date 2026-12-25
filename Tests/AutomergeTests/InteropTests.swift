@@ -38,5 +38,5 @@ func insertsAtPositionsInTheTextEncoding(encoding: TextEncoding, width: Int) thr
     try document.change { try $0.set("a", to: 1) }
     let change = try #require(document.snapshot.changes().last)
     #expect(change.message == nil)
-    #expect(abs(change.timestamp.timeIntervalSince(start)) < 3)
+    #expect(try abs(#require(change.timestamp).timeIntervalSince(start)) < 3)
 }

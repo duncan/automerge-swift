@@ -188,7 +188,7 @@ struct MergeSemanticsTests {
             try base.change { try $0.insert(.string("original"), at: 0, in: list) }
         }
         try replicas.a.change { try $0.remove(at: 0, from: replicas.list) }
-        try replicas.b.change { try $0.set(0, to: .string("updated"), in: replicas.list) }
+        try replicas.b.change { try $0.set(at: 0, to: .string("updated"), in: replicas.list) }
 
         let doc = try replicas.merged()
         #expect(try doc.snapshot.values(in: replicas.list) == [.scalar(.string("updated"))])
@@ -232,8 +232,8 @@ struct MergeSemanticsTests {
         let replicas = try Replicas { base, _, text in
             try base.change { try $0.insert("0123456789", at: 0, in: text) }
         }
-        try replicas.a.change { try $0.replace(2..<6, in: replicas.text) } // removes 2345
-        try replicas.b.change { try $0.replace(4..<8, in: replicas.text) } // removes 4567
+        try replicas.a.change { try $0.remove(2..<6, from: replicas.text) } // removes 2345
+        try replicas.b.change { try $0.remove(4..<8, from: replicas.text) } // removes 4567
 
         let doc = try replicas.merged()
         #expect(try doc.snapshot.string(of: replicas.text) == "0189")
@@ -244,7 +244,7 @@ struct MergeSemanticsTests {
         let replicas = try Replicas { base, _, text in
             try base.change { try $0.insert("keep [remove] keep", at: 0, in: text) }
         }
-        try replicas.a.change { try $0.replace(5..<13, in: replicas.text) }
+        try replicas.a.change { try $0.remove(5..<13, from: replicas.text) }
         try replicas.b.change { try $0.insert("NEW", at: 8, in: replicas.text) }
 
         let doc = try replicas.merged()
@@ -256,8 +256,8 @@ struct MergeSemanticsTests {
         let replicas = try Replicas { base, _, text in
             try base.change { try $0.insert("0123456789", at: 0, in: text) }
         }
-        try replicas.a.change { try $0.mark(0..<6, "bold", .bool(true), expand: .none, in: replicas.text) }
-        try replicas.b.change { try $0.mark(4..<10, "italic", .bool(true), expand: .none, in: replicas.text) }
+        try replicas.a.change { try $0.mark(0..<6, name: "bold", value: .bool(true), expand: .none, in: replicas.text) }
+        try replicas.b.change { try $0.mark(4..<10, name: "italic", value: .bool(true), expand: .none, in: replicas.text) }
 
         let doc = try replicas.merged()
         #expect(try doc.snapshot.marks(in: replicas.text) == [
@@ -270,10 +270,10 @@ struct MergeSemanticsTests {
     func concurrentMarkAndUnmark() throws {
         let replicas = try Replicas { base, _, text in
             try base.change { try $0.insert("0123456789", at: 0, in: text) }
-            try base.change { try $0.mark(0..<10, "bold", .bool(true), expand: .none, in: text) }
+            try base.change { try $0.mark(0..<10, name: "bold", value: .bool(true), expand: .none, in: text) }
         }
-        try replicas.a.change { try $0.mark(2..<5, "bold", .null, expand: .none, in: replicas.text) }
-        try replicas.b.change { try $0.mark(4..<8, "bold", .string("heavy"), expand: .none, in: replicas.text) }
+        try replicas.a.change { try $0.mark(2..<5, name: "bold", value: .null, expand: .none, in: replicas.text) }
+        try replicas.b.change { try $0.mark(4..<8, name: "bold", value: .string("heavy"), expand: .none, in: replicas.text) }
 
         let doc = try replicas.merged()
         // Where the ranges overlap (4..<5) the later op wins, which is b's, since actor b sorts after a.

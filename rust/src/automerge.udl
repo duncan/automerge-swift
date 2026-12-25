@@ -218,7 +218,7 @@ interface Doc {
     [Name=load_with_text_encoding, Throws=LoadError]
     constructor(sequence<u8> bytes, TextEncoding text_encoding, sequence<u8>? author, boolean allow_missing_changes);
     [Name=rescue, Throws=LoadError]
-    constructor(sequence<u8> bytes, TextEncoding text_encoding);
+    constructor(sequence<u8> bytes, TextEncoding text_encoding, sequence<u8>? author);
     [Name=new_with_text_encoding]
     constructor(TextEncoding text_encoding, sequence<u8>? author);
 

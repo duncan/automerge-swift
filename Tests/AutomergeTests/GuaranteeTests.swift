@@ -37,7 +37,7 @@ import Testing
         try document.change { try $0.set("key", to: 1) }
         try peer.change { try $0.set("key", to: 2) }
         try document.merge(peer.snapshot)
-        let change = try document.change { try $0.update(.root, to: document.snapshot.contents()) }.change
+        let change = try document.change { try $0.update(.root, to: document.snapshot.contents()) }.event
         #expect(change.isEmpty)
         #expect(try document.snapshot.candidates("key").count == 2)
     }
@@ -63,7 +63,7 @@ import Testing
 @Suite struct PendingChangeTests {
     @Test func onlyTheDocumentSavesChangesThatHaveToWait() throws {
         let sender = Document()
-        let a = try sender.change { try $0.set("a", to: 1) }.change.after
+        let a = try sender.change { try $0.set("a", to: 1) }.event.after
         try sender.change { try $0.set("b", to: 2) }
         let first = try sender.snapshot(at: a).encodedChanges()
         let second = try sender.snapshot.encodedChanges(since: a)
@@ -86,7 +86,7 @@ import Testing
     @Test func aForkKeepsTheSnapshotsAuthor() throws {
         let (alice, bob) = (AuthorID(uuid: UUID()), AuthorID(uuid: UUID()))
         let document = Document(author: alice)
-        let change = try document.change { try $0.set("a", to: 1) }.change
+        let change = try document.change { try $0.set("a", to: 1) }.event
         let snapshots = [document.snapshot, change.snapshot, try document.snapshot(at: .empty)]
         document.author = bob
         for snapshot in snapshots { #expect(snapshot.fork().author == alice) }
@@ -97,10 +97,10 @@ import Testing
 @Suite struct HistoryDifferenceTests {
     @Test func changesLeaveOutAnyOtherVersion() throws {
         let document = Document()
-        let base = try document.change { try $0.set("base", to: 1) }.change.after
+        let base = try document.change { try $0.set("base", to: 1) }.event.after
         let fork = document.snapshot.fork()
-        let left = try document.change { try $0.set("left", to: 1) }.change.after
-        let right = try fork.change { try $0.set("right", to: 1) }.change.after
+        let left = try document.change { try $0.set("left", to: 1) }.event.after
+        let right = try fork.change { try $0.set("right", to: 1) }.event.after
         try document.merge(fork.snapshot)
 
         func check(_ version: Heads, since other: Heads, _ expected: Heads) throws {
@@ -132,8 +132,8 @@ import Testing
                 #expect(throws: AutomergeError.insideCharacter) { try edit.replace(start ..< inside, with: "X", in: text) }
                 #expect(throws: AutomergeError.insideCharacter) { try edit.insert("X", at: inside, in: text) }
                 #expect(throws: AutomergeError.insideCharacter) { try edit.insertBlock(at: inside, in: text) }
-                #expect(throws: AutomergeError.insideCharacter) { try edit.mark(0 ..< inside, "bold", .bool(true), in: text) }
-                #expect(throws: AutomergeError.insideCharacter) { try edit.unmark(inside ..< end, "bold", in: text) }
+                #expect(throws: AutomergeError.insideCharacter) { try edit.mark(0 ..< inside, name: "bold", value: .bool(true), in: text) }
+                #expect(throws: AutomergeError.insideCharacter) { try edit.unmark(inside ..< end, name: "bold", in: text) }
             }
             #expect(try edit.string(of: text) == "A🌊B")
             try edit.insert("1", at: end, in: text)
@@ -185,7 +185,7 @@ import Testing
         for (copy, value) in [(document, 1), (peer, 2)] {
             try copy.change { edit in
                 try edit.set("key", to: .int(Int64(value)))
-                try edit.set(0, to: .int(Int64(value)), in: list)
+                try edit.set(at: 0, to: .int(Int64(value)), in: list)
             }
         }
         let (left, right) = (document.snapshot, peer.snapshot)
@@ -194,7 +194,7 @@ import Testing
             #expect(Set(conflicts.map(\.action)) == [.conflict(.key("key")), .conflict(.index(0))])
         }
         // A later value settles it.
-        let settled = try document.change { try $0.set("key", to: 3) }.change
+        let settled = try document.change { try $0.set("key", to: 3) }.event
         #expect(settled.patches().map(\.action) == [.set(.key("key"), .scalar(.int(3)))])
     }
 
@@ -203,8 +203,8 @@ import Testing
         let start = document.heads
         let list = try document.change { try $0.makeList("list", [0, 1, 2]) }.result
         let peer = document.snapshot.fork()
-        try document.change { try $0.set(1, to: 10, in: list) }
-        try peer.change { try $0.set(1, to: 20, in: list) }
+        try document.change { try $0.set(at: 1, to: 10, in: list) }
+        try peer.change { try $0.set(at: 1, to: 20, in: list) }
         try document.merge(peer.snapshot)
         let actions = try document.snapshot.patches(from: start).map(\.action)
         #expect(actions.last == .conflict(.index(1)))

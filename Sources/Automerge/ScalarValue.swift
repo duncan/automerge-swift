@@ -126,6 +126,29 @@ extension ScalarValue {
     }
 }
 
+extension ScalarValue: ExpressibleByStringLiteral, ExpressibleByIntegerLiteral, ExpressibleByFloatLiteral,
+    ExpressibleByBooleanLiteral
+{
+    public init(stringLiteral value: String) { self = .string(value) }
+    public init(integerLiteral value: Int64) { self = .int(value) }
+    public init(floatLiteral value: Double) { self = .double(value) }
+    public init(booleanLiteral value: Bool) { self = .bool(value) }
+}
+
+/// What a value holds, or `nil` if it's of another type.
+extension ScalarValue {
+    public var stringValue: String? { if case let .string(value) = self { value } else { nil } }
+    /// An integer from ``int(_:)``. An unsigned integer or a counter is another type.
+    public var intValue: Int64? { if case let .int(value) = self { value } else { nil } }
+    public var uintValue: UInt64? { if case let .uint(value) = self { value } else { nil } }
+    public var doubleValue: Double? { if case let .double(value) = self { value } else { nil } }
+    public var boolValue: Bool? { if case let .bool(value) = self { value } else { nil } }
+    public var dateValue: Date? { if case let .timestamp(value) = self { value } else { nil } }
+    public var dataValue: Data? { if case let .bytes(value) = self { value } else { nil } }
+    public var counterValue: Int64? { if case let .counter(value) = self { value } else { nil } }
+    public var isNull: Bool { self == .null }
+}
+
 extension ScalarValue: CustomStringConvertible {
     public var description: String {
         switch self {

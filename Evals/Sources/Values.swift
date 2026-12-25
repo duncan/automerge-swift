@@ -194,7 +194,7 @@ extension Transaction {
             switch (try object(path.dropLast()), prop) {
             case (.map(let map), .key(let key)): try set(key, to: value, in: map)
             case (.list(let list), .index(let i)) where action == "insert": try insert(value, at: i, in: list)
-            case (.list(let list), .index(let i)): try set(i, to: value, in: list)
+            case (.list(let list), .index(let i)): try set(at: i, to: value, in: list)
             default: throw Invalid("Invalid value")
             }
         default: throw Invalid("Unknown mutation \(action)")
@@ -224,9 +224,9 @@ extension Transaction {
             else { throw Invalid("Invalid mark") }
             let expand = try MarkExpansion(named: fields.last)
             if action == "unmark" {
-                try unmark(start..<end, name, expand: expand, in: text)
+                try unmark(start..<end, name: name, expand: expand, in: text)
             } else if case .scalar(let value) = try AutomergeValue(tagged: fields[3]) {
-                try mark(start..<end, name, value, expand: expand, in: text)
+                try mark(start..<end, name: name, value: value, expand: expand, in: text)
             } else {
                 throw Invalid("Expected scalar mark")
             }

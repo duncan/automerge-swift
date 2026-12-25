@@ -18,7 +18,7 @@ class ActorTests: XCTestCase {
         let uuidActor2 = UUID(uuidString: "06a2b97e-69c9-4036-a97f-d4167a2bb779")!
         let actor2 = ActorID(uuid: uuidActor2)
         XCTAssertNotNil(actor2)
-        XCTAssertEqual(actor2.description, "06A2B97E69C94036A97FD4167A2BB779")
+        XCTAssertEqual(actor2.description, "06a2b97e69c94036a97fd4167a2bb779")
     }
 
     func testReadingAndWritingActorFromData() throws {
@@ -67,12 +67,12 @@ class ActorTests: XCTestCase {
             ))
         )
 
-        XCTAssertEqual(actor1.description, "000102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F")
+        XCTAssertEqual(actor1.description, "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
 
         // Actor ID from a UUID
         let uuidActor2 = UUID(uuidString: "06a2b97e-69c9-4036-a97f-d4167a2bb779")!
         let actor2 = ActorID(uuid: uuidActor2)
-        XCTAssertEqual(actor2.description, "06A2B97E69C94036A97FD4167A2BB779")
+        XCTAssertEqual(actor2.description, "06a2b97e69c94036a97fd4167a2bb779")
 
         // Create the document
         let doc = Document()

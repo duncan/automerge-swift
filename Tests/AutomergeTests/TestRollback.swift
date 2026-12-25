@@ -12,7 +12,7 @@ final class RollbackTests: XCTestCase {
 
         var transaction = doc.begin()
         try transaction.replace(0 ..< 5, with: "Bye", in: text)
-        try transaction.mark(0 ..< 3, "bold", .bool(true), expand: .both, in: text)
+        try transaction.mark(0 ..< 3, name: "bold", value: .bool(true), expand: .both, in: text)
         try transaction.increment("count", by: 4)
         try transaction.set("new", to: 1)
         _ = consume transaction
@@ -48,7 +48,7 @@ final class RollbackTests: XCTestCase {
             try peer.setActor(XCTUnwrap(ActorID(data: Data([byte]))))
             for target in [copy, peer] {
                 var transaction = target.begin()
-                try transaction.replace(0 ..< 5, in: text)
+                try transaction.remove(0 ..< 5, from: text)
                 _ = consume transaction
                 XCTAssertEqual(target.heads, doc.heads)
                 try target.change { try $0.insert("!", at: 5, in: text) }

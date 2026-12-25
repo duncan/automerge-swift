@@ -846,12 +846,13 @@ public static func newWithTextEncoding(textEncoding: TextEncoding, author: [UInt
 })
 }
     
-public static func rescue(bytes: [UInt8], textEncoding: TextEncoding)throws  -> Doc  {
+public static func rescue(bytes: [UInt8], textEncoding: TextEncoding, author: [UInt8]?)throws  -> Doc  {
     return try  FfiConverterTypeDoc_lift(try rustCallWithError(FfiConverterTypeLoadError_lift) {
         uniffiCallStatus in
     uniffi_uniffi_automerge_fn_constructor_doc_rescue(
         FfiConverterSequenceUInt8.lower(bytes),
-        FfiConverterTypeTextEncoding_lower(textEncoding),uniffiCallStatus
+        FfiConverterTypeTextEncoding_lower(textEncoding),
+        FfiConverterOptionSequenceUInt8.lower(author),uniffiCallStatus
     )
 })
 }
@@ -5057,7 +5058,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_uniffi_automerge_checksum_constructor_doc_new_with_text_encoding() != 20395) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_uniffi_automerge_checksum_constructor_doc_rescue() != 63862) {
+    if (uniffi_uniffi_automerge_checksum_constructor_doc_rescue() != 8238) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_uniffi_automerge_checksum_constructor_syncstate_decode() != 41848) {

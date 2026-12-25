@@ -22,7 +22,7 @@ class GetAtTests: XCTestCase {
 
         let heads = doc.heads
 
-        try! doc.change { try $0.set(0, to: .string("two"), in: list) }
+        try! doc.change { try $0.set(at: 0, to: .string("two"), in: list) }
 
         let result = try! doc.snapshot(at: heads)[0, in: list]
         XCTAssertEqual(result!, .scalar(.string("one")))

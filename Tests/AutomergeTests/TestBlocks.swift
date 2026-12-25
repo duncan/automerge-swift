@@ -115,7 +115,7 @@ class BlocksTestCase: XCTestCase {
         let text = try doc.change { try $0.makeText("text") }.result
         try doc.change { try $0.insertBlock(paragraph, at: 0, in: text) }
         try doc.change { try $0.insert("Hello world", at: 1, in: text) }
-        try doc.change { try $0.mark(4..<9, "bold", .bool(true), expand: .after, in: text) }
+        try doc.change { try $0.mark(4..<9, name: "bold", value: .bool(true), expand: .after, in: text) }
         // Splitting inside the mark leaves it covering the text on both sides of the new marker.
         try doc.change { try $0.insertBlock(paragraph, at: 6, in: text) }
 

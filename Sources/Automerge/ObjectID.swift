@@ -29,7 +29,7 @@ extension MapID {
 
 /// Identifies an object without saying what kind it is, as in a ``Patch``.
 ///
-/// Compare it with an ``ObjectID`` using `==`.
+/// Compare it with an ``ObjectID`` using `==` or `!=`.
 public struct AnyObjectID: Hashable, Sendable {
     let bytes: [UInt8]
 
@@ -44,6 +44,10 @@ public struct AnyObjectID: Hashable, Sendable {
     public static func == <Kind>(any: AnyObjectID, id: ObjectID<Kind>) -> Bool {
         any.bytes == id.bytes
     }
+
+    public static func == <Kind>(id: ObjectID<Kind>, any: AnyObjectID) -> Bool { any == id }
+    public static func != <Kind>(any: AnyObjectID, id: ObjectID<Kind>) -> Bool { !(any == id) }
+    public static func != <Kind>(id: ObjectID<Kind>, any: AnyObjectID) -> Bool { !(any == id) }
 }
 
 extension ObjectID: CustomDebugStringConvertible {

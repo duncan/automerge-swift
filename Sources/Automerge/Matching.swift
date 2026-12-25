@@ -92,7 +92,7 @@ extension Transaction {
                 switch place {
                 // Another device can have put the counter too far away to reach by adding.
                 case let .key(key, map) where overflow: try set(key, to: .counter(new), in: map)
-                case let .index(index, list) where overflow: try set(index, to: .counter(new), in: list)
+                case let .index(index, list) where overflow: try set(at: index, to: .counter(new), in: list)
                 case let .key(key, map): try increment(key, by: amount, in: map)
                 case let .index(index, list): try increment(at: index, by: amount, in: list)
                 }
@@ -101,7 +101,7 @@ extension Transaction {
                 guard path.allowed.allow(old.map(Kind.init), Kind(new)) else { throw ReplacementError(path: path.keys) }
                 switch place {
                 case let .key(key, map): try set(key, to: new, in: map)
-                case let .index(index, list): try set(index, to: new, in: list)
+                case let .index(index, list): try set(at: index, to: new, in: list)
                 }
             }
         }

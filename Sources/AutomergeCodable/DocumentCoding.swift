@@ -99,12 +99,12 @@ extension Document {
     @discardableResult
     public func encode<T: Encodable>(
         _ value: T, changedFrom heads: Heads, to map: MapID = .root,
-        message: String? = nil, at date: Date = Date(), typeChanges: TypeChanges = .scalars
-    ) throws -> DocumentChange {
+        message: String? = nil, at date: Date? = Date(), typeChanges: TypeChanges = .scalars
+    ) throws -> ChangeEvent {
         if heads == self.heads {
             return try change(message: message, at: date) {
                 try $0.encode(value, to: map, typeChanges: typeChanges)
-            }.change
+            }.event
         }
         requireNoTransaction()
         let fork = try snapshot(at: heads).fork()

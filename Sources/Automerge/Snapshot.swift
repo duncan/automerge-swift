@@ -12,7 +12,8 @@ import UniformTypeIdentifiers
 /// shares the document's storage, and keeps that storage alive. Editing the document doesn't change it, and it doesn't
 /// see a transaction that's open.
 ///
-/// Reading an earlier version takes longer than reading the latest.
+/// See ``DocumentReader`` for subscripts, values, text and cursors. Reading an earlier version takes longer
+/// than reading the latest.
 public struct Snapshot: DocumentReader, Sendable {
     let core: Doc
     /// The version this reads.

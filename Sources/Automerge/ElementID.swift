@@ -8,11 +8,10 @@ typealias FfiElementId = AutomergeUniffi.ElementId
 /// operation counter. It stays the same wherever the element moves as others insert and delete around it, so you can
 /// use it to find the element again, even after merging changes from other collaborators.
 ///
-/// In a text object, each Unicode scalar and each block marker is an element, and keeps its identifier for as long as
-/// it exists. A Swift `Character` can hold several scalars, such as a letter and its combining accent, or the two
-/// halves of a flag, so it can be several elements. Only text that was written with
-/// ``TextEncoding/graphemeCluster`` has one element for each cluster. In a list, setting a new value at an index gives that element a
-/// new identifier.
+/// Text written with ``TextEncoding/graphemeCluster`` can store several Unicode scalars in one element.
+/// Other writers store one element per scalar, so a Swift `Character` can span several elements. Each block
+/// marker is one element. Reopening with a different encoding changes how you count offsets and preserves
+/// the stored elements. In a list, setting a new value at an index gives that element a new identifier.
 ///
 /// Read the identifiers of elements with ``DocumentReader/elementIDs(_:in:)``, and find an element's current position
 /// with `position(of:in:)`.

@@ -44,8 +44,9 @@ extension DocumentReader where Self: ~Copyable {
 extension Transaction {
     /// Makes a map match a value, with as few edits as it can. The map is the whole document unless you name another.
     ///
-    /// Keys that the value doesn't have are removed. In lists, elements are matched by their `id` field if they have
-    /// one, and otherwise by their whole value. If encoding throws, the transaction stays as it was.
+    /// Encoding removes omitted keys, including fields your model doesn’t know about. Give shared list records
+    /// a unique, stable, non-null scalar `id`. Other elements are matched by their whole value.
+    /// If encoding throws, the transaction stays as it was.
     ///
     /// The value replaces what's there now. If the document could have changed since you decoded the value, use
     /// ``Automerge/Document/encode(_:changedFrom:to:message:at:typeChanges:)`` instead.
@@ -88,10 +89,10 @@ extension Document {
     /// Encodes a value that you decoded from an earlier version, and keeps what others have changed since.
     ///
     /// ```swift
-    /// let heads = document.heads
-    /// var trip = try document.snapshot.decode(Trip.self)
-    /// // Later, after the person has edited it and other changes have arrived:
-    /// try document.encode(trip, changedFrom: heads)
+    /// let base = document.snapshot
+    /// var draft = try base.decode(Trip.self)
+    /// draft.votes += 1
+    /// try document.encode(draft, changedFrom: base.heads)
     /// ```
     ///
     /// Your changes are the differences between the value and that version. If the document has moved on, they're made

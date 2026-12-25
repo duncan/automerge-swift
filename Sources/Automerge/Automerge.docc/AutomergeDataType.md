@@ -6,7 +6,9 @@ Declare the Automerge file type so that people can share, drag and copy document
 
 A ``Snapshot`` is `Transferable`, so you can pass one to a share button, drag and drop, or the pasteboard. It carries the document's whole history. Its type is `UTType.automerge`, with the identifier `com.github.automerge`.
 
-To use that type, add it to your app target's Imported Type Identifiers in Xcode, or to its `Info.plist`:
+> Important: A recipient can read earlier versions, including text you’ve deleted. To share only the current text, pass the string from ``DocumentReader/string(of:)`` to the share button.
+
+To use the document type, add it to your app target's Imported Type Identifiers in Xcode or include this declaration in `Info.plist`.
 
 ```plist
 <key>UTImportedTypeDeclarations</key>

@@ -1,50 +1,84 @@
 # Changes and history
 
-Look at earlier versions of a document, and find who changed what.
+See two edits combine in a title, inspect a conflict over a shop, and choose a value to keep.
 
-## Versions
+Run `scripts/run-example History` from the package root. The Swift blocks below form one program.
 
-A document keeps every change, each identified by a ``ChangeHash``. Like a commit in Git, a change records which changes it follows. A version of a document is named by its ``Heads``: the changes that nothing follows yet. There can be more than one, after a merge.
+## Keep a version
+
+Create editable text for the title and keep a snapshot before anyone edits it.
 
 ```swift
-let before = document.heads
-try document.change { try $0.set("title", to: "Later") }
+import Automerge
 
-let earlier = try document.snapshot(at: before)
+let document = Document()
+let title = try document.change { edit in
+    try edit.makeText("title", "Groceries")
+}.result
+let before = document.snapshot
+let laptop = before.fork()
 ```
 
-``Document/snapshot(at:)`` throws ``AutomergeError/unknownHeads`` if the document doesn't have that version. To edit from an earlier version, fork its snapshot and merge the fork back.
+Each stored change has a ``ChangeHash`` and records which changes it follows. A version’s ``Heads`` are the hashes of the changes that nothing else in that version follows. A merge can leave several heads.
 
-``Snapshot/changes(since:)`` lists the changes in a version, with the actor, author, message and date of each. A change made with `at: nil` has no date.
+You can keep just `before.heads` and recover the same version with `try document.snapshot(at: before.heads)`. An unknown version throws ``AutomergeError/unknownHeads``.
 
-## What changed
+## Edit text and replace a string
 
-``Snapshot/patches(from:)`` compares two versions. Each ``Patch`` names an object and says what happened to it. Apply them in order: positions in each patch are the ones after the patches before it.
-
-Everything that changes a document returns a ``ChangeEvent``, with the heads before and after and the patches. To follow every change that a document gets, use ``Document/events()``:
+The two devices edit different parts of the same text object. For the shop each device sets a single string. A string literal works directly. Wrap a Swift `String` variable with `.string(…)`.
 
 ```swift
-for await change in document.events() where change.origin == .remote {
-    try show(change.patches())
+let name = "Corner store"
+try document.change { edit in
+    try edit.append(" for Friday", to: title)
+    try edit.set("shop", to: .string(name))
+}
+try laptop.change { try $0.insert("Weekend ", at: 0, in: title) }
+try laptop.change { try $0.set("shop", to: "Market") }
+```
+
+To change the entire title while keeping its text ID, use `try edit.update(title, to: "Later")`. Setting the key to a string would replace the reference to the text object. See <doc:EditingText>.
+
+## Watch a merge
+
+A stored change records one piece of history. A ``ChangeEvent`` describes a transition between versions on this device. A local `change` returns a ``Committed`` with an `event`. A single `merge` returns one event even when it brings in several changes.
+
+``Document/events()`` subscribes when you call it. It reports subsequent changes to the heads, with no replay. Read `event.snapshot` to see that exact version even if the document has advanced by the time you handle the event.
+
+```swift
+let events = document.events()
+try document.merge(laptop.snapshot)
+for await event in events {
+    let incoming = try event.snapshot.changes(since: event.before)
+    print("Changes received:", incoming.count)  // 2
+    print("Before:", try before.string(of: title))         // Groceries
+    print("Merged:", try event.snapshot.string(of: title)) // Weekend Groceries for Friday
+
+    let shops = try event.snapshot.candidates("shop").compactMap { $0.value.stringValue }
+    print("Choices:", shops.sorted())  // ["Corner store", "Market"]
+    break
 }
 ```
+
+``Snapshot/changes(since:)`` lists changes in this version that the supplied version lacks. For the visible edits in this event, call `try event.patches()`. To compare any two versions, use ``Snapshot/patches(from:)``. Apply each ``Patch`` in order. Its positions account for the patches before it.
+
+## Resolve the conflict
+
+Both edits to the title are visible. For `"shop"`, every copy with the same history shows the same winner through the subscript. ``DocumentReader/candidates(_:in:)`` gives you both values. After seeing both, write the one you want to keep. This resolves the conflict even when you choose the current winner.
+
+```swift
+try document.change { try $0.set("shop", to: "Market") }
+print("Choices remaining:", try document.snapshot.candidates("shop").count)  // 1
+```
+
+The previous values remain in history.
 
 ## Authors and actors
 
-An ``ActorID`` identifies one copy of a document. Automerge makes it for you, and every change records it. An ``AuthorID`` identifies who makes the changes: a person, an app, or whatever else you attribute changes to. One author usually has several actors, such as one for each device.
+An Automerge ``ActorID`` identifies the source of a sequence of changes. Swift actors isolate access to state in your program. Let Automerge choose its own IDs. A fork gets a new actor ID.
 
-Give the document its author when you make or load it, then look up the author of any change:
+An ``AuthorID`` identifies a person or app across devices. Pass the same opaque ID, such as `AuthorID(uuid: person.id)`, when creating or loading their documents. A fork inherits the author. Changing ``Document/author`` starts a new actor.
 
-```swift
-let document = try Document(data, author: AuthorID(uuid: person.id))
-for change in try document.snapshot.changes() {
-    print(change.author, change.timestamp)
-}
-```
+Author IDs in history are permanent and visible to every peer. Keep names and email addresses out of them. The file records attribution for past changes. Your app supplies the author for future edits each time it opens the file.
 
-The document's own author isn't saved, because different people can load the same data. Author IDs in changes are permanent and go to everyone who gets the document, so use a UUID rather than a name or an email address.
-
-- **An actor has one author.** Automerge stores it in the actor's first change, so ``Change/recordedAuthor`` is `nil` for the others. ``ChangeMetadata/author`` and ``Document/author(of:)`` cover every change.
-- **Changing the author changes the actor.** Setting ``Document/author`` gives the document a new actor.
-- **Let the document choose its actors.** ``Document/setActor(_:)`` throws if the actor's changes have a different author.
-- **A fork has its own actor**, and keeps the document's author.
+Use ``ChangeMetadata/author`` or ``Document/author(of:)`` to find the author of any change. Only the actor’s first change stores it directly in ``Change/recordedAuthor``. The timestamp is optional. Pass `at: nil` for an undated change. Automerge reserves zero seconds since 1970 for an absent date.

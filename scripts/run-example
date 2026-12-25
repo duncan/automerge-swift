@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+case "${1:-}" in
+    Groceries|History|Sync|Trip) ;;
+    *) echo "Usage: $0 Groceries|History|Sync|Trip" >&2; exit 1 ;;
+esac
+
+cd "$(dirname "$0")/.."
+cargo +1.100.0 build --locked --lib --manifest-path rust/Cargo.toml --target-dir rust/target
+exec swift run -Xlinker "$PWD/rust/target/debug/libuniffi_automerge.a" "$1"

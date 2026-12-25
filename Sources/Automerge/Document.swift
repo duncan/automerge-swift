@@ -11,7 +11,7 @@ import Foundation
 ///     try edit.set("title", to: "Shopping")
 ///     return try edit.makeText("body", "Milk")
 /// }.result
-/// try document.snapshot.string(of: body) // "Milk"
+/// print(try document.snapshot.string(of: body)) // "Milk"
 /// ```
 ///
 /// A document isn't `Sendable`, so the compiler keeps it on one actor. Send a ``Snapshot`` elsewhere instead, and
@@ -49,6 +49,7 @@ public final class Document {
     /// Opens a saved document.
     ///
     /// - Parameters:
+    ///   - data: Bytes from ``save()`` or ``Snapshot/save()``.
     ///   - textEncoding: The units that positions in text count in. The document's data doesn't store this.
     ///   - author: The person making changes in this copy, stored with them.
     ///   - allowingMissingChanges: Opens what can be read if the data needs changes that it doesn't have, instead of
@@ -68,8 +69,8 @@ public final class Document {
     /// Recovers what it can from a saved document that doesn't open.
     ///
     /// The result is a new document with a single change. It has none of the original's history, marks or conflicting
-    /// values. Save it in place of the original, but don't merge it with other copies: they share no history, so
-    /// merging repeats the contents.
+    /// values. Save it separately and keep the original until you’ve inspected the recovered copy.
+    /// Merging it with the original or its peers duplicates content because they share no history.
     public static func rescue(
         _ data: Data, textEncoding: TextEncoding = .unicodeScalar, author: AuthorID? = nil
     ) throws(AutomergeError) -> Document {
@@ -111,6 +112,7 @@ public final class Document {
     /// - Parameters:
     ///   - message: A note to store with the change.
     ///   - date: When the change was made, stored in seconds, or `nil` to leave it out.
+    ///   - edits: The closure that edits the transaction. Throw to roll back all its edits.
     /// - Returns: What the closure returned, and what changed.
     @discardableResult
     public func change<Result, Failure: Error>(

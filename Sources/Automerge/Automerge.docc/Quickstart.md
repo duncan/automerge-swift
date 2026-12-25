@@ -1,67 +1,81 @@
 # Quickstart
 
-Make a document, change it, save it, and merge two copies.
+Make two offline edits to a shopping list, merge them, then save and reopen the document.
 
-## Make changes
+Run `scripts/run-example Groceries` from the package root on a Mac. The Swift blocks below form one program.
 
-``Document/change(message:at:_:)`` runs a closure that edits the document. Everything the closure does becomes one change. If it throws, the document stays as it was.
+## Start with one list
+
+A new ``Document`` contains an empty map. Like a Swift dictionary, it stores values under keys. Put a list under the key `"groceries"` in this root map.
 
 ```swift
 import Automerge
 
-let document = Document()
-let (title, tasks) = try document.change(message: "Start the list") { edit in
-    try (edit.makeText("title", "Groceries"), edit.makeList("tasks", ["Milk", "Eggs"]))
-}.result
+let phone = Document()
+let start = try phone.change { edit in
+    try edit.makeList("groceries", ["Milk", "Eggs"])
+}
+let groceries = start.result
+let original = phone.snapshot
 ```
 
-`makeText` and `makeList` return IDs that you use to edit or read the text and the list. An ID stays the same in every copy of the document, and its type says what it names, so a text edit on a list doesn't compile.
+``Document/change(message:at:_:)`` gives the closure a ``Transaction``. Its edits become one change when the closure returns. If the closure throws, all its edits roll back. See <doc:EditingSafely> to handle a failed edit or keep a transaction open.
 
-Use text for words that people edit together, and a string for a value that someone replaces whole.
+The return value, ``Committed``, has two parts. `result` is what your closure returned, here a ``ListID``. `event` describes what changed. The ID names this particular list in every copy of the document. Replacing the list with a new one under the same key would give it a new ID.
+
+## Edit offline
+
+`Document` is a class. Writing `let laptop = phone` would give you two names for the same document. Instead, take a ``Snapshot`` and call ``Snapshot/fork()`` to get an independent copy with the same history. Creating another empty document and filling it with the same strings would create unrelated lists.
 
 ```swift
-try document.change { edit in
-    try edit.insert(" for Friday", at: 9, in: title)
-    try edit.append("Bread", to: tasks)
-    try edit.set("done", to: false)
+let laptop = original.fork()
+try laptop.change { try $0.insert("Bread", at: 0, in: groceries) }
+try phone.change { try $0.remove(at: 0, from: groceries) }
+```
+
+Both edits use position zero. The phone removes the item it saw there, Milk. The laptop inserts a new item, Bread, before Milk. That’s why Bread survives the removal.
+
+## Exchange changes
+
+``Document/merge(_:)`` updates only the receiving document. After the first merge the laptop still has Milk. Send the combined history back so both devices have the same version. The ``Heads`` identify that version.
+
+```swift
+try phone.merge(laptop.snapshot)
+try laptop.merge(phone.snapshot)
+print("Same history:", phone.heads == laptop.heads)  // true
+```
+
+## Read a version
+
+The original snapshot still shows the list before either edit. A snapshot is `Sendable`, so you can also pass it to another Swift actor. See ``DocumentReader`` for all the reads that snapshots and transactions share. A transaction also sees its own uncommitted edits.
+
+```swift
+func items(in snapshot: Snapshot) throws -> [String] {
+    try snapshot.values(in: groceries).compactMap(\.stringValue)
+}
+
+print("Before:", try items(in: original))       // ["Milk", "Eggs"]
+print("After:", try items(in: phone.snapshot))  // ["Bread", "Eggs"]
+```
+
+Each ``Value`` is either an object ID or a ``ScalarValue`` such as a string, Boolean or number. This list contains only strings. `compactMap` would skip anything else.
+
+For a detached tree of values, use `try snapshot.contents()`. It returns an ``AutomergeValue`` for each root key. This view leaves out text formatting, history and alternative values in conflicts. Use `save()` for storage.
+
+## Save and reopen
+
+``Document/save()`` returns the whole document as `Data`. Your app chooses where to store it. On the next launch, look up the list by key and use its ID to keep editing.
+
+```swift
+let data = phone.save()
+let reopened = try Document(data)
+
+if let list = try reopened.snapshot["groceries"]?.listID {
+    try reopened.change { try $0.append("Tea", to: list) }
+    print("Reopened:", try reopened.snapshot.values(in: list).compactMap(\.stringValue))
 }
 ```
 
-If some edits can fail without the others, wrap them in ``Transaction/attempt(_:)``. To keep one change open across several calls, such as while someone types, use ``Document/begin()``.
+The subscript returns `nil` for a missing key, and `listID` returns `nil` for a value of another kind. If two people assign different values to the same key, the subscript shows one consistent choice. See <doc:ChangesAndHistory> to read all the candidates.
 
-## Read
-
-Read a version of the document through a ``Snapshot``. It doesn't change when the document does, so you can pass it to another thread.
-
-```swift
-let snapshot = document.snapshot
-try snapshot.string(of: title)    // "Groceries for Friday"
-try snapshot["done"]?.boolValue   // false
-try snapshot.contents(of: tasks)  // ["Milk", "Eggs", "Bread"]
-```
-
-A transaction reads the same way, and shows its own edits.
-
-## Save and load
-
-```swift
-let data = document.save()
-let loaded = try Document(data)
-```
-
-The data holds the document's whole history, and any changes that wait for others to arrive. ``Snapshot/save()`` writes just one version, such as an earlier one from ``Document/snapshot(at:)``. To save only what's new, keep the ``Document/heads`` you last saved and use ``Snapshot/encodedChanges(since:)``.
-
-## Merge
-
-Copies of a document can change separately and merge in any order. Start each copy from the same document, with ``Snapshot/fork()`` or by loading its data. Documents that you make separately don't share their objects, even if they look the same.
-
-```swift
-let laptop = document.snapshot.fork()
-try laptop.change { try $0.append("Jam", to: tasks) }
-try document.change { try $0.remove(at: 0, from: tasks) }
-
-try document.merge(laptop.snapshot)
-try document.snapshot.contents(of: tasks)  // ["Eggs", "Bread", "Jam"]
-```
-
-If two people set the same key at the same time, every copy picks the same one of the values. ``DocumentReader/candidates(_:in:)`` lists them all.
+``Snapshot/save()`` saves just that version and its history. Use the document’s `save()` to include changes that arrived out of order and are still waiting for earlier ones. See <doc:Sync> for exchanging changes over a network.

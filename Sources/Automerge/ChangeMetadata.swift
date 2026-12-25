@@ -10,7 +10,7 @@ typealias FfiChangeMetadata = AutomergeUniffi.ChangeMetadata
 ///
 /// ```swift
 /// for change in try document.snapshot.changes() {
-///     print(change.timestamp, change.message ?? "no message")
+///     print(change.timestamp?.description ?? "undated", change.message ?? "no message")
 /// }
 /// ```
 ///

@@ -46,7 +46,9 @@ The benchmark baselines were built on an Apple M1 MacBook Pro.
 
 ## Building the docs
 
-The script `./scripts/preview-docs.sh` will run a web server previewing the docs.
+Run `scripts/ci/examples.sh` to run the four SwiftPM snippets and type-check the Swift blocks in the README and both DocC catalogs. Keep each article’s blocks in order so readers can paste them into one Swift file.
+
+The script `./scripts/preview-docs.sh` runs a web server previewing the core module’s docs.
 This does not pick up all source code changes so you may need to restart the process occasionally.
 
 Documentation is generated using DocC (part of the Swift language toolchain), with content in the Swift source and in the DocC catalogs `Sources/Automerge/Automerge.docc/` and `Sources/AutomergeCodable/AutomergeCodable.docc/`.

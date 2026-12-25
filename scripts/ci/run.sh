@@ -6,3 +6,4 @@ cd "$(dirname "$0")"
 ./clippy.sh
 ./rust-test.sh
 ./test.sh
+./examples.sh

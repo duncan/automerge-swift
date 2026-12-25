@@ -1,17 +1,19 @@
 # ``AutomergeCodable``
 
-Store your own `Codable` types in Automerge documents.
+Store Swift models in an Automerge document and merge edits made while a form is open.
 
 ## Overview
 
-Encode a value inside a change, and decode it from a snapshot:
+Add the `Automerge` and `AutomergeCodable` products to your target. Run `scripts/run-example Trip` from the package root to try the following blocks as one program.
+
+### Choose how each field merges
 
 ```swift
 import Automerge
 import AutomergeCodable
 
 struct Stop: Codable {
-    var id: String
+    let id: String
     var place: String
 }
 
@@ -21,41 +23,62 @@ struct Trip: Codable {
     var votes: Counter
     var stops: [Stop]
 }
-
-let document = Document()
-var trip = Trip(title: "Lisbon", notes: "Pack light", votes: 0, stops: [Stop(id: "1", place: "Porto")])
-try document.change { try $0.encode(trip) }
-
-trip = try document.snapshot.decode(Trip.self)
 ```
 
-Encoding compares the value with the document and makes only the edits that differ. Keys that the value doesn't have are removed, so two apps that share a document need types with the same properties. You can also encode to and decode from one key, map or list element.
+- A `String`, number or `Date` is a single value. If two people replace it concurrently, every copy with the same changes shows the same winner.
+- ``AutomergeText`` lets people edit different parts of the notes together.
+- ``Counter`` combines increments. Here each vote counts, even when two devices vote offline.
 
-### Choose types that merge
+For shared list records, encode a unique, stable, non-null scalar field named `id`. A string works. A nested object doesn’t qualify. The encoded key matters, regardless of `Identifiable` conformance. Automerge uses it to find a stop even after an insertion shifts its index.
 
-When two people change the same property, its type decides what happens:
+Without an ID, matching uses the whole value. After someone edits a record and inserts another nearby, a concurrent edit can land on the wrong record. Wrap editable text in a record with an ID too. Moving an existing element by removing and reinserting it loses concurrent edits to that element.
 
-- Changes to a `String`, a number or a `Date` don't combine. Every copy picks the same one of the two values.
-- ``AutomergeText`` keeps both people's edits.
-- ``Counter`` adds up both people's additions.
-- A list keeps both people's insertions and removals. Elements that encode a field named `id` are matched by it, whether or not the type is `Identifiable`, so edits to an element merge even if it has moved because of insertions before it. Other elements are matched by their whole value, so give the records in a shared list an `id`. Without one, a record that changed can't be told from a new one, and an insertion nearby can put someone else's edit on the wrong record. An element that you move is removed and inserted again, which loses edits that others make to it at the same time.
+### Write the trip
 
-Don't put ``AutomergeText`` directly in a list. If two people edit the same element, their edits might not merge, because the text no longer matches. Put it in an element with an `id` instead.
+> Important: Encoding a whole map removes keys the encoded value omits, including fields your model doesn’t know about. If you own just one key, encode to that key instead, for example `try edit.encode(trip, to: "trip")`.
 
-### Encode a value that you've held on to
-
-Encoding makes the document match your value. If changes arrived after you decoded it, that would undo them. Keep the heads that the value came from, and your changes merge with the ones that arrived:
+This example owns the whole root map. Encoding compares the model with the map and changes only what differs.
 
 ```swift
-let heads = document.heads
-var trip = try document.snapshot.decode(Trip.self)
-// Later, after the person has edited it and other changes have arrived:
-try document.encode(trip, changedFrom: heads)
+let document = Document()
+let trip = Trip(title: "Portugal", notes: "Pack light", votes: 0,
+                stops: [Stop(id: "1", place: "Porto")])
+try document.change { try $0.encode(trip) }
+```
+
+### Open a draft
+
+Keep the snapshot you decoded from, or just its heads. Add a vote and edit the notes.
+
+```swift
+let base = document.snapshot
+var draft = try base.decode(Trip.self)
+draft.votes += 1
+draft.notes.value += ". Bring a jacket."
+```
+
+While the form is open, someone on another device adds two votes.
+
+```swift
+let other = base.fork()
+try other.change { try $0.increment("votes", by: 2) }
+try document.merge(other.snapshot)
+```
+
+### Save what the person changed
+
+Encoding the draft directly into the current map would set the vote total to one. Passing `changedFrom: base.heads` compares the draft with the version the person saw. The local change is an increment of one, which merges with the two incoming votes.
+
+```swift
+try document.encode(draft, changedFrom: base.heads)
+let saved = try document.snapshot.decode(Trip.self)
+print(saved.votes.value)  // 3
+print(saved.notes.value)  // Pack light. Bring a jacket.
 ```
 
 ### When a type changes
 
-Encoding a string where there was a number replaces it. Encoding a list where there was a map throws a ``TypeChangeError``, because replacing the map would discard other people's edits to it. Pass a different ``TypeChanges`` to allow more or less.
+By default, encoding a string where there was a number replaces it. Encoding a list where there was a map throws a ``TypeChangeError`` because replacing the map would discard other people’s edits to it. Choose a different ``TypeChanges`` policy to allow more or fewer replacements.
 
 ## Topics
 

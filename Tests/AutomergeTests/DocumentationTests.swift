@@ -1,65 +1,51 @@
 import Automerge
 import Testing
 
-// The examples in the README and Automerge.docc. Keep them the same.
+// scripts/ci/examples.sh checks the Swift blocks themselves. Check the outcomes here.
 
-@Test func readmeExample() throws {
-    let document = Document()
-    let colors = try document.change { edit in
-        try edit.makeList("colors", ["blue", "red"])
-    }.result
-
-    let other = document.snapshot.fork()
-    try other.change { try $0.insert("green", at: 0, in: colors) }
-    try document.change { try $0.remove(at: 0, from: colors) }
-
-    try document.merge(other.snapshot)
-    #expect(try document.snapshot.contents() == ["colors": ["green", "red"]])
+private func offlineEdits() throws -> (phone: Document, laptop: Document, original: Snapshot, list: ListID) {
+    let phone = Document()
+    let list = try phone.change { try $0.makeList("groceries", ["Milk", "Eggs"]) }.result
+    let original = phone.snapshot
+    let laptop = original.fork()
+    try laptop.change { try $0.insert("Bread", at: 0, in: list) }
+    try phone.change { try $0.remove(at: 0, from: list) }
+    return (phone, laptop, original, list)
 }
 
 @Test func quickstartExample() throws {
-    let document = Document()
-    let (title, tasks) = try document.change(message: "Start the list") { edit in
-        try (edit.makeText("title", "Groceries"), edit.makeList("tasks", ["Milk", "Eggs"]))
-    }.result
-    try document.change { edit in
-        try edit.insert(" for Friday", at: 9, in: title)
-        try edit.append("Bread", to: tasks)
-        try edit.set("done", to: false)
-    }
+    let (phone, laptop, original, list) = try offlineEdits()
+    try phone.merge(laptop.snapshot)
+    #expect(try laptop.snapshot.contents(of: list) == ["Bread", "Milk", "Eggs"])
+    #expect(phone.heads != laptop.heads)
 
-    let snapshot = document.snapshot
-    #expect(try snapshot.string(of: title) == "Groceries for Friday")
-    #expect(try snapshot["done"] == .scalar(.bool(false)))
-    #expect(try snapshot.contents(of: tasks) == ["Milk", "Eggs", "Bread"])
+    try laptop.merge(phone.snapshot)
+    #expect(phone.heads == laptop.heads)
+    #expect(try original.contents(of: list) == ["Milk", "Eggs"])
+    #expect(try phone.snapshot.contents(of: list) == ["Bread", "Eggs"])
 
-    let loaded = try Document(document.snapshot.save())
-    #expect(loaded.heads == document.heads)
-
-    let laptop = document.snapshot.fork()
-    try laptop.change { try $0.append("Jam", to: tasks) }
-    try document.change { try $0.remove(at: 0, from: tasks) }
-    try document.merge(laptop.snapshot)
-    #expect(try document.snapshot.contents(of: tasks) == ["Eggs", "Bread", "Jam"])
+    let reopened = try Document(phone.save())
+    let savedList = try #require(try reopened.snapshot["groceries"]?.listID)
+    #expect(savedList == list)
+    try reopened.change { try $0.append("Tea", to: savedList) }
+    #expect(try reopened.snapshot.values(in: savedList).compactMap(\.stringValue) == ["Bread", "Eggs", "Tea"])
 }
 
 @Test func syncExample() throws {
-    let (document, other) = (Document(), Document())
-    try document.change { try $0.set("a", to: 1) }
-    try other.change { try $0.set("b", to: 2) }
-
-    let (here, there) = (SyncState(), SyncState())
-    var isDone = false
-    while !isDone {
-        isDone = true
-        if let message = document.syncMessage(for: here) {
-            try other.receiveSyncMessage(message, from: there)
-            isDone = false
+    let (phone, laptop, _, list) = try offlineEdits()
+    let onPhone = SyncState()
+    let onLaptop = SyncState()
+    while true {
+        let outbound = phone.syncMessage(for: onPhone)
+        if let outbound {
+            try laptop.receiveSyncMessage(outbound, from: onLaptop)
         }
-        if let message = other.syncMessage(for: there) {
-            try document.receiveSyncMessage(message, from: here)
-            isDone = false
+        let reply = laptop.syncMessage(for: onLaptop)
+        if let reply {
+            try phone.receiveSyncMessage(reply, from: onPhone)
         }
+        if outbound == nil && reply == nil { break }
     }
-    #expect(document.heads == other.heads)
+    #expect(phone.heads == laptop.heads)
+    #expect(try phone.snapshot.contents(of: list) == ["Bread", "Eggs"])
 }

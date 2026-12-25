@@ -90,9 +90,9 @@ public struct Snapshot: DocumentReader, Sendable {
 }
 
 #if canImport(CoreTransferable)
+@available(macOS 11.0, iOS 14.0, *)
 extension UTType {
     /// A saved Automerge document.
-    @available(macOS 11.0, iOS 14.0, *)
     public static var automerge: UTType {
         UTType(importedAs: "com.github.automerge", conformingTo: .data)
     }

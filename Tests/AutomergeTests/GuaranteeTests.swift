@@ -190,12 +190,12 @@ import Testing
         }
         let (left, right) = (document.snapshot, peer.snapshot)
         for change in [try document.merge(right), try peer.merge(left)] {
-            let conflicts = change.patches().filter { if case .conflict = $0.action { true } else { false } }
+            let conflicts = try change.patches().filter { if case .conflict = $0.action { true } else { false } }
             #expect(Set(conflicts.map(\.action)) == [.conflict(.key("key")), .conflict(.index(0))])
         }
         // A later value settles it.
         let settled = try document.change { try $0.set("key", to: 3) }.event
-        #expect(settled.patches().map(\.action) == [.set(.key("key"), .scalar(.int(3)))])
+        #expect(try settled.patches().map(\.action) == [.set(.key("key"), .scalar(.int(3)))])
     }
 
     @Test func insertedElementsReportTheirConflicts() throws {

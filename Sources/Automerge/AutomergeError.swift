@@ -13,9 +13,9 @@ public enum AutomergeError: Error, Hashable {
     case indexOutOfRange
     /// A position in text is inside a character that takes more than one unit in the document's ``TextEncoding``.
     case insideCharacter
-    /// A map, or a run of marked text, has another key or mark name that's spelled with different Unicode scalars but is equal to this one in Swift, so a
-    /// dictionary can't hold both. ``DocumentReader/entries(in:)`` and ``DocumentReader/marks(in:)`` return
-    /// both.
+    /// A map, or a run of marked text, has another key or mark name that's spelled with different Unicode scalars but is
+    /// equal to this one in Swift, so a dictionary can't hold both. ``DocumentReader/entries(in:)`` and
+    /// ``DocumentReader/marks(in:)`` return both.
     case equivalentKeys(String)
     /// The cursor points into another object, or into one that isn't in this document.
     case invalidCursor
@@ -36,6 +36,8 @@ public enum AutomergeError: Error, Hashable {
     /// The data isn't an encoded sync state.
     case invalidSyncState(String)
     /// Automerge failed in a way that a caller isn't expected to cause.
+    ///
+    /// If this happens while a document merges, applies changes or receives a sync message, the document stays as it was.
     case unexpected(String)
 }
 

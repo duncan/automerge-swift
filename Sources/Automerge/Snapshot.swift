@@ -67,7 +67,7 @@ public struct Snapshot: DocumentReader, Sendable {
 
     /// The steps from another version to this one. The other version can be later.
     public func patches(from other: Heads) throws(AutomergeError) -> [Patch] {
-        try Patch.patches(ffi: core.difference(before: known(other), after: heads.ffi))
+        try Patch.patches(ffi: engine { try core.difference(before: known(other), after: heads.ffi) })
     }
 
     /// The steps from another version to this one in one object, and in the objects inside it if `recursive`.

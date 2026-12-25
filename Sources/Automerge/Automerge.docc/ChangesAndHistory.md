@@ -25,7 +25,7 @@ Everything that changes a document returns a ``ChangeEvent``, with the heads bef
 
 ```swift
 for await change in document.events() where change.origin == .remote {
-    show(change.patches())
+    try show(change.patches())
 }
 ```
 

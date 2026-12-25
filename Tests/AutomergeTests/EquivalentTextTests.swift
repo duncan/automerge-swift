@@ -58,7 +58,7 @@ private func bytes(_ strings: [String]) -> [[UInt8]] { strings.map { Array($0.ut
         let (document, text) = try marked()
         let event = try document.change { try $0.insert("XY", at: 1, in: text) }.event
         for _ in 0 ..< 10 {
-            let patches = event.patches()
+            let patches = try event.patches()
             #expect(patches.count == 2)
             #expect(patches.first?.action == .insertText("XY", at: 1, marks: [composed: 2]))
             guard case let .mark(marks) = patches.last?.action else { Issue.record("No mark patch"); return }

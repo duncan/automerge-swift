@@ -57,6 +57,6 @@ final class MemoryLeakTests: XCTestCase {
         }
         XCTAssertNil(freed)
         XCTAssertEqual(try kept?.0["key"], .scalar(.string("value")))
-        XCTAssertEqual(kept?.1.patches().count, 1)
+        XCTAssertEqual(try kept?.1.patches().count, 1)
     }
 }

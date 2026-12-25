@@ -9,6 +9,7 @@ use crate::actor_id::ActorId;
 use crate::candidate::Candidate;
 use crate::cursor::MoveCursor;
 use crate::element_id::ElementId;
+use crate::lock::restore_on_panic;
 use crate::mark::{ExpandMark, KeyValue, Mark};
 use crate::patches::Patch;
 use crate::span::{hydrated_map, map_into_hydrate, HydratedField, HydratedValue, Span};
@@ -774,13 +775,14 @@ impl Doc {
                 let mut current = other.get_heads();
                 current.sort_unstable();
                 if current == wanted {
-                    doc.merge(&mut other)?;
+                    restore_on_panic(&mut *doc, |doc| doc.merge(&mut other))?;
                     return Ok(());
                 }
             }
         }
         let mut version = other.at(heads, |other| Ok(other.clone()))?;
-        crate::lock::write(&self.0).merge(&mut version)?;
+        let mut doc = crate::lock::write(&self.0);
+        restore_on_panic(&mut *doc, |doc| doc.merge(&mut version))?;
         Ok(())
     }
 
@@ -888,7 +890,11 @@ impl Doc {
             am::sync::Message::decode(&message).map_err(|_| ReceiveSyncError::InvalidMessage)?;
         let mut state = crate::lock::write(&sync_state.0);
         let mut doc = crate::lock::write(&self.0);
-        doc.sync()?.receive_sync_message(&mut state, message)?;
+        restore_on_panic(&mut *state, |state| {
+            restore_on_panic(&mut *doc, |doc| {
+                doc.sync()?.receive_sync_message(state, message)
+            })
+        })?;
         Ok(())
     }
 
@@ -1046,7 +1052,12 @@ impl Doc {
         put_value(&mut doc, &obj, to_index(index).into(), value, insert)
     }
 
-    pub fn difference(&self, before: Vec<ChangeHash>, after: Vec<ChangeHash>) -> Vec<Patch> {
+    /// Can't fail except by panicking, which UniFFI turns into an error only for a function that returns a `Result`.
+    pub fn difference(
+        &self,
+        before: Vec<ChangeHash>,
+        after: Vec<ChangeHash>,
+    ) -> Result<Vec<Patch>, DocError> {
         let lhs = before
             .into_iter()
             .map(am::ChangeHash::from)
@@ -1057,10 +1068,10 @@ impl Doc {
             .collect::<Vec<_>>();
         self.committed(|doc| {
             let patches = doc.diff(&lhs, &rhs);
-            patches
+            Ok(patches
                 .into_iter()
                 .flat_map(|patch| Patch::from_core(patch, doc, &rhs))
-                .collect()
+                .collect())
         })
     }
 
@@ -1166,8 +1177,10 @@ impl Doc {
 
     pub fn apply_encoded_changes(&self, changes: Vec<u8>) -> Result<(), DocError> {
         let mut doc = crate::lock::write(&self.0);
-        doc.reset_diff_cursor();
-        doc.load_incremental(&changes)?;
+        restore_on_panic(&mut *doc, |doc| {
+            doc.reset_diff_cursor();
+            doc.load_incremental(&changes)
+        })?;
         Ok(())
     }
 }

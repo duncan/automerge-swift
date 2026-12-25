@@ -80,7 +80,7 @@ import Testing
             try edit.append(1, to: list)
             try edit.append("a", to: body)
         }.event
-        #expect(event.patches().count == 2)
+        #expect(try event.patches().count == 2)
         let patches = try event.patches(in: body)
         #expect(patches.count == 1)
         #expect(patches.allSatisfy { $0.object == body })

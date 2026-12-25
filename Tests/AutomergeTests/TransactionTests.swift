@@ -13,7 +13,7 @@ struct Stop: Error {}
         #expect(committed.event.before == before)
         #expect(committed.event.after == document.heads)
         #expect(try document.snapshot.string(of: committed.result) == "hello")
-        #expect(committed.event.patches().map(\.object) == [AnyObjectID(.root), AnyObjectID(committed.result)])
+        #expect(try committed.event.patches().map(\.object) == [AnyObjectID(.root), AnyObjectID(committed.result)])
     }
 
     @Test func changeStoresItsMessageAndDate() throws {
@@ -24,10 +24,10 @@ struct Stop: Error {}
         #expect(change.timestamp == date)
     }
 
-    @Test func aChangeWithoutEditsIsEmpty() {
+    @Test func aChangeWithoutEditsIsEmpty() throws {
         let change = document.change { _ in }.event
         #expect(change.isEmpty)
-        #expect(change.patches().isEmpty)
+        #expect(try change.patches().isEmpty)
         #expect(document.heads.isEmpty)
     }
 

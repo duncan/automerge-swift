@@ -341,6 +341,7 @@ interface Doc {
     sequence<ChangeMetadata> changes_metadata(sequence<ChangeHash> since, sequence<ChangeHash> heads);
     sequence<ChangeHash> missing_deps(sequence<ChangeHash> heads);
 
+    [Throws=DocError]
     sequence<Patch> difference(sequence<ChangeHash> before, sequence<ChangeHash> after);
     [Throws=DocError]
     sequence<Patch> object_difference(ObjId obj, sequence<ChangeHash> before, sequence<ChangeHash> after, boolean recursive);

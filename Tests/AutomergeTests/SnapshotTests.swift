@@ -160,7 +160,7 @@ import Testing
         for await change in try #require(stream) { seen.append(change) }
         #expect(seen.map(\.origin) == [.local, .remote])
         #expect(seen.first?.after == seen.last?.before)
-        #expect(seen.last?.patches().map(\.action) == [.set(.key("b"), .scalar(.int(2)))])
+        #expect(try seen.last?.patches().map(\.action) == [.set(.key("b"), .scalar(.int(2)))])
     }
 
     // MARK: Threads

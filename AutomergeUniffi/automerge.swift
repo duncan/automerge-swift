@@ -637,7 +637,7 @@ public protocol DocProtocol: AnyObject, Sendable {
     
     func deleteInMap(obj: ObjId, key: String) throws 
     
-    func difference(before: [ChangeHash], after: [ChangeHash])  -> [Patch]
+    func difference(before: [ChangeHash], after: [ChangeHash]) throws  -> [Patch]
     
     func elementIds(obj: ObjId, start: UInt64, end: UInt64) throws  -> [ElementId]
     
@@ -1049,8 +1049,8 @@ open func deleteInMap(obj: ObjId, key: String)throws   {try rustCallWithError(Ff
 }
 }
     
-open func difference(before: [ChangeHash], after: [ChangeHash]) -> [Patch]  {
-    return try!  FfiConverterSequenceTypePatch.lift(try! rustCall() {
+open func difference(before: [ChangeHash], after: [ChangeHash])throws  -> [Patch]  {
+    return try  FfiConverterSequenceTypePatch.lift(try rustCallWithError(FfiConverterTypeDocError_lift) {
         uniffiCallStatus in
     uniffi_uniffi_automerge_fn_method_doc_difference(
             self.uniffiCloneHandle(),
@@ -4879,7 +4879,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_uniffi_automerge_checksum_method_doc_delete_in_map() != 59969) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_uniffi_automerge_checksum_method_doc_difference() != 13353) {
+    if (uniffi_uniffi_automerge_checksum_method_doc_difference() != 50440) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_uniffi_automerge_checksum_method_doc_element_ids() != 13398) {

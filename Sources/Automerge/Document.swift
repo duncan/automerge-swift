@@ -169,10 +169,12 @@ public final class Document {
     @discardableResult
     public func apply(_ encodedChanges: Data) throws(AutomergeError) -> ChangeEvent {
         requireNoTransaction()
-        do {
-            return try receive { try core.applyEncodedChanges(changes: [UInt8](encodedChanges)) }
-        } catch let .unexpected(reason) {
-            throw .invalidChanges(reason)
+        return try receive {
+            do {
+                try core.applyEncodedChanges(changes: [UInt8](encodedChanges))
+            } catch let DocError.Internal(reason) {
+                throw AutomergeError.invalidChanges(reason)
+            }
         }
     }
 
@@ -296,8 +298,10 @@ public struct ChangeEvent: Sendable {
     public var snapshot: Snapshot { Snapshot(core: core, heads: after, author: author) }
 
     /// The steps from the version before to the one after. This compares the versions each time you call it.
-    public func patches() -> [Patch] {
-        isEmpty ? [] : Patch.patches(ffi: core.difference(before: before.ffi, after: after.ffi))
+    ///
+    /// This throws only if Automerge fails unexpectedly.
+    public func patches() throws(AutomergeError) -> [Patch] {
+        isEmpty ? [] : try Patch.patches(ffi: engine { try core.difference(before: before.ffi, after: after.ffi) })
     }
 
     /// The steps in one object, and in the objects inside it if `recursive`.

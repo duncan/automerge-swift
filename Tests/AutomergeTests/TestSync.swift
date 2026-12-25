@@ -11,14 +11,14 @@ class SyncTests: XCTestCase {
         trackForMemoryLeak(instance: doc2)
         let syncState2 = SyncState()
 
-        try! doc1.put(obj: ObjId.ROOT, key: "key1", value: .String("value1"))
-        try! doc2.put(obj: ObjId.ROOT, key: "key2", value: .String("value2"))
+        try! doc1.change { try $0.set("key1", to: .string("value1")) }
+        try! doc2.change { try $0.set("key2", to: .string("value2")) }
 
         sync(doc1, syncState1, doc2, syncState2)
 
         for doc in [doc1, doc2] {
-            XCTAssertEqual(try! doc.get(obj: ObjId.ROOT, key: "key1")!, .Scalar(.String("value1")))
-            XCTAssertEqual(try! doc.get(obj: ObjId.ROOT, key: "key2")!, .Scalar(.String("value2")))
+            XCTAssertEqual(try! doc.snapshot["key1"]!, .scalar(.string("value1")))
+            XCTAssertEqual(try! doc.snapshot["key2"]!, .scalar(.string("value2")))
         }
 
         XCTAssertNotNil(syncState1.theirHeads)
@@ -28,34 +28,34 @@ class SyncTests: XCTestCase {
         let doc1 = Document()
         let doc2 = Document()
         let syncState1 = SyncState()
-        try doc1.put(obj: ObjId.ROOT, key: "key1", value: .String("value1"))
+        try doc1.change { try $0.set("key1", to: .string("value1")) }
         sync(doc1, syncState1, doc2, SyncState())
 
         // Persist doc1's side of the connection, then reconnect with the restored state.
         let restored = try SyncState(bytes: syncState1.encode())
-        try doc2.put(obj: ObjId.ROOT, key: "key2", value: .String("value2"))
+        try doc2.change { try $0.set("key2", to: .string("value2")) }
         sync(doc1, restored, doc2, SyncState())
 
-        XCTAssertEqual(doc1.heads(), doc2.heads())
-        XCTAssertEqual(try doc1.get(obj: ObjId.ROOT, key: "key2"), .Scalar(.String("value2")))
+        XCTAssertEqual(doc1.heads, doc2.heads)
+        XCTAssertEqual(try doc1.snapshot["key2"], .scalar(.string("value2")))
     }
 
     func testSyncStateFromInvalidBytesThrows() {
         for bytes in [Data(), Data([1, 2, 3, 4]), Data(repeating: 0xFF, count: 64)] {
             XCTAssertThrowsError(try SyncState(bytes: bytes), "bytes: \(Array(bytes))") { error in
-                XCTAssertTrue(error is DecodeSyncStateError, "expected DecodeSyncStateError, got \(error)")
+                XCTAssertTrue(error is AutomergeError, "expected AutomergeError, got \(error)")
             }
         }
     }
 
     func testReceivingInvalidSyncMessageThrowsAndLeavesDocumentUnchanged() throws {
         let sender = Document()
-        try sender.put(obj: ObjId.ROOT, key: "key", value: .String("value"))
-        let validMessage = try XCTUnwrap(sender.generateSyncMessage(state: SyncState()))
+        try sender.change { try $0.set("key", to: .string("value")) }
+        let validMessage = try XCTUnwrap(sender.syncMessage(for: SyncState()))
 
         let doc = Document()
-        try doc.put(obj: ObjId.ROOT, key: "existing", value: .Int(1))
-        let headsBefore = doc.heads()
+        try doc.change { try $0.set("existing", to: .int(1)) }
+        let headsBefore = doc.heads
 
         let invalidMessages = [
             Data(),
@@ -64,19 +64,19 @@ class SyncTests: XCTestCase {
         ]
         for message in invalidMessages {
             XCTAssertThrowsError(
-                try doc.receiveSyncMessage(state: SyncState(), message: message),
+                try doc.receiveSyncMessage(message, from: SyncState()),
                 "message: \(Array(message))"
             ) { error in
-                XCTAssertTrue(error is ReceiveSyncError, "expected ReceiveSyncError, got \(error)")
+                XCTAssertTrue(error is AutomergeError, "expected AutomergeError, got \(error)")
             }
-            XCTAssertThrowsError(try doc.receiveSyncMessageWithPatches(state: SyncState(), message: message)) { error in
-                XCTAssertTrue(error is ReceiveSyncError, "expected ReceiveSyncError, got \(error)")
+            XCTAssertThrowsError(try doc.receiveSyncMessage(message, from: SyncState()).patches()) { error in
+                XCTAssertTrue(error is AutomergeError, "expected AutomergeError, got \(error)")
             }
         }
 
-        XCTAssertEqual(doc.heads(), headsBefore)
-        try doc.put(obj: ObjId.ROOT, key: "after", value: .Int(2))
-        XCTAssertEqual(doc.keys(obj: ObjId.ROOT), ["after", "existing"])
+        XCTAssertEqual(doc.heads, headsBefore)
+        try doc.change { try $0.set("after", to: .int(2)) }
+        XCTAssertEqual(try doc.snapshot.keys(), ["after", "existing"])
     }
 
     func testSyncConvergesAfterDroppedFirstMessageAndReset() throws {
@@ -84,19 +84,19 @@ class SyncTests: XCTestCase {
         let doc2 = Document()
         let syncState1 = SyncState()
         let syncState2 = SyncState()
-        try doc1.put(obj: ObjId.ROOT, key: "key1", value: .Int(1))
-        try doc2.put(obj: ObjId.ROOT, key: "key2", value: .Int(2))
+        try doc1.change { try $0.set("key1", to: .int(1)) }
+        try doc2.change { try $0.set("key2", to: .int(2)) }
 
         // Generate a message and lose it, as if the connection dropped mid-sync.
-        XCTAssertNotNil(doc1.generateSyncMessage(state: syncState1))
+        XCTAssertNotNil(doc1.syncMessage(for: syncState1))
         syncState1.reset()
         syncState2.reset()
 
         sync(doc1, syncState1, doc2, syncState2)
 
-        XCTAssertEqual(doc1.heads(), doc2.heads())
-        XCTAssertEqual(doc1.keys(obj: ObjId.ROOT), ["key1", "key2"])
-        XCTAssertEqual(doc2.keys(obj: ObjId.ROOT), ["key1", "key2"])
+        XCTAssertEqual(doc1.heads, doc2.heads)
+        XCTAssertEqual(try doc1.snapshot.keys(), ["key1", "key2"])
+        XCTAssertEqual(try doc2.snapshot.keys(), ["key1", "key2"])
     }
 
     /// Whether delivering `message` to `receiver` would change its document.
@@ -104,45 +104,45 @@ class SyncTests: XCTestCase {
     /// Checked by delivering to a fork of the receiver with a copy of its sync state, so the real receiver
     /// and its state are untouched.
     func messageCarriesChanges(_ message: Data, to receiver: Document, state: SyncState) throws -> Bool {
-        let scratch = receiver.fork()
-        try scratch.receiveSyncMessage(state: SyncState(bytes: state.encode()), message: message)
-        return scratch.heads() != receiver.heads()
+        let scratch = receiver.snapshot.fork()
+        try scratch.receiveSyncMessage(message, from: SyncState(bytes: state.encode()))
+        return scratch.heads != receiver.heads
     }
 
     func testDuplicatedChangeCarryingMessageAppliesOnce() throws {
         let doc1 = Document()
-        try doc1.put(obj: ObjId.ROOT, key: "count", value: .Counter(0))
-        let list = try doc1.putObject(obj: ObjId.ROOT, key: "list", ty: .List)
+        try doc1.change { try $0.set("count", to: .counter(0)) }
+        let list = try doc1.change { try $0.makeList("list") }.result
         let doc2 = Document()
         let syncState1 = SyncState()
         let syncState2 = SyncState()
         sync(doc1, syncState1, doc2, syncState2)
 
-        try doc1.increment(obj: ObjId.ROOT, key: "count", by: 5)
-        try doc1.insert(obj: list, index: 0, value: .String("item"))
+        try doc1.change { try $0.increment("count", by: 5) }
+        try doc1.change { try $0.insert(.string("item"), at: 0, in: list) }
 
         // Deliver the message that carries the new changes twice.
         var duplicated = false
         for _ in 0 ..< 10 where !duplicated {
-            if let message = doc1.generateSyncMessage(state: syncState1) {
+            if let message = doc1.syncMessage(for: syncState1) {
                 let carriesChanges = try messageCarriesChanges(message, to: doc2, state: syncState2)
-                try doc2.receiveSyncMessage(state: syncState2, message: message)
+                try doc2.receiveSyncMessage(message, from: syncState2)
                 if carriesChanges {
-                    try doc2.receiveSyncMessage(state: syncState2, message: message)
+                    try doc2.receiveSyncMessage(message, from: syncState2)
                     duplicated = true
                 }
             }
-            if let reply = doc2.generateSyncMessage(state: syncState2) {
-                try doc1.receiveSyncMessage(state: syncState1, message: reply)
+            if let reply = doc2.syncMessage(for: syncState2) {
+                try doc1.receiveSyncMessage(reply, from: syncState1)
             }
         }
         XCTAssertTrue(duplicated, "no message from doc1 carried the new changes")
 
         sync(doc1, syncState1, doc2, syncState2)
 
-        XCTAssertEqual(doc2.heads(), doc1.heads())
-        XCTAssertEqual(try doc2.get(obj: ObjId.ROOT, key: "count"), .Scalar(.Counter(5)))
-        XCTAssertEqual(doc2.length(obj: list), 1)
+        XCTAssertEqual(doc2.heads, doc1.heads)
+        XCTAssertEqual(try doc2.snapshot["count"], .scalar(.counter(5)))
+        XCTAssertEqual(try doc2.snapshot.count(of: list), 1)
     }
 
     func testSyncRecoversFromChangeCarryingMessageDroppedMidSession() throws {
@@ -150,36 +150,36 @@ class SyncTests: XCTestCase {
         let doc2 = Document()
         let syncState1 = SyncState()
         let syncState2 = SyncState()
-        try doc1.put(obj: ObjId.ROOT, key: "shared", value: .Int(0))
+        try doc1.change { try $0.set("shared", to: .int(0)) }
         sync(doc1, syncState1, doc2, syncState2)
 
-        try doc1.put(obj: ObjId.ROOT, key: "fromDoc1", value: .Int(1))
-        try doc2.put(obj: ObjId.ROOT, key: "fromDoc2", value: .Int(2))
+        try doc1.change { try $0.set("fromDoc1", to: .int(1)) }
+        try doc2.change { try $0.set("fromDoc2", to: .int(2)) }
 
         // Continue the established session, losing the first message that carries doc1's new change.
         var dropped = false
         for _ in 0 ..< 10 where !dropped {
-            if let message = doc1.generateSyncMessage(state: syncState1) {
+            if let message = doc1.syncMessage(for: syncState1) {
                 if try messageCarriesChanges(message, to: doc2, state: syncState2) {
                     dropped = true
                 } else {
-                    try doc2.receiveSyncMessage(state: syncState2, message: message)
+                    try doc2.receiveSyncMessage(message, from: syncState2)
                 }
             }
-            if !dropped, let reply = doc2.generateSyncMessage(state: syncState2) {
-                try doc1.receiveSyncMessage(state: syncState1, message: reply)
+            if !dropped, let reply = doc2.syncMessage(for: syncState2) {
+                try doc1.receiveSyncMessage(reply, from: syncState1)
             }
         }
         XCTAssertTrue(dropped, "no message from doc1 carried the new change")
-        XCTAssertFalse(doc2.keys(obj: ObjId.ROOT).contains("fromDoc1"))
+        XCTAssertFalse(try doc2.snapshot.keys().contains("fromDoc1"))
 
         syncState1.reset()
         syncState2.reset()
         sync(doc1, syncState1, doc2, syncState2)
 
-        XCTAssertEqual(doc1.heads(), doc2.heads())
-        XCTAssertEqual(doc1.keys(obj: ObjId.ROOT), ["fromDoc1", "fromDoc2", "shared"])
-        XCTAssertEqual(doc2.keys(obj: ObjId.ROOT), ["fromDoc1", "fromDoc2", "shared"])
+        XCTAssertEqual(doc1.heads, doc2.heads)
+        XCTAssertEqual(try doc1.snapshot.keys(), ["fromDoc1", "fromDoc2", "shared"])
+        XCTAssertEqual(try doc2.snapshot.keys(), ["fromDoc1", "fromDoc2", "shared"])
     }
 
     func testSyncStateRemainsUsableAfterMalformedMessage() throws {
@@ -187,32 +187,32 @@ class SyncTests: XCTestCase {
         let doc2 = Document()
         let syncState1 = SyncState()
         let syncState2 = SyncState()
-        try doc1.put(obj: ObjId.ROOT, key: "shared", value: .Int(0))
+        try doc1.change { try $0.set("shared", to: .int(0)) }
         sync(doc1, syncState1, doc2, syncState2)
 
         // Malformed messages arrive on the established session. The truncated message comes from an
         // unrelated sync state, so the real session doesn't think anything is in flight.
-        let validMessage = try XCTUnwrap(doc1.generateSyncMessage(state: SyncState()))
+        let validMessage = try XCTUnwrap(doc1.syncMessage(for: SyncState()))
         for message in [Data([0x42, 1, 2, 3]), validMessage.prefix(validMessage.count / 2)] {
-            XCTAssertThrowsError(try doc2.receiveSyncMessage(state: syncState2, message: message)) { error in
-                XCTAssertTrue(error is ReceiveSyncError, "expected ReceiveSyncError, got \(error)")
+            XCTAssertThrowsError(try doc2.receiveSyncMessage(message, from: syncState2)) { error in
+                XCTAssertTrue(error is AutomergeError, "expected AutomergeError, got \(error)")
             }
         }
 
         // The same sync states carry on with new edits from both sides.
-        try doc1.put(obj: ObjId.ROOT, key: "fromDoc1", value: .Int(1))
-        try doc2.put(obj: ObjId.ROOT, key: "fromDoc2", value: .Int(2))
+        try doc1.change { try $0.set("fromDoc1", to: .int(1)) }
+        try doc2.change { try $0.set("fromDoc2", to: .int(2)) }
         sync(doc1, syncState1, doc2, syncState2)
 
-        XCTAssertEqual(doc1.heads(), doc2.heads())
-        XCTAssertEqual(doc1.keys(obj: ObjId.ROOT), ["fromDoc1", "fromDoc2", "shared"])
-        XCTAssertEqual(doc2.keys(obj: ObjId.ROOT), ["fromDoc1", "fromDoc2", "shared"])
+        XCTAssertEqual(doc1.heads, doc2.heads)
+        XCTAssertEqual(try doc1.snapshot.keys(), ["fromDoc1", "fromDoc2", "shared"])
+        XCTAssertEqual(try doc2.snapshot.keys(), ["fromDoc1", "fromDoc2", "shared"])
     }
 
     func testThreePeersConverge() throws {
         let peers = [Document(), Document(), Document()]
         for (index, peer) in peers.enumerated() {
-            try peer.put(obj: ObjId.ROOT, key: "peer\(index)", value: .Int(Int64(index)))
+            try peer.change { try $0.set("peer\(index)", to: .int(Int64(index))) }
         }
 
         // Peers 0 and 2 only ever talk to peer 1.
@@ -224,31 +224,29 @@ class SyncTests: XCTestCase {
 
         let expectedKeys = ["peer0", "peer1", "peer2"]
         for peer in peers {
-            XCTAssertEqual(peer.keys(obj: ObjId.ROOT), expectedKeys)
-            XCTAssertEqual(peer.heads(), peers[0].heads())
+            XCTAssertEqual(try peer.snapshot.keys(), expectedKeys)
+            XCTAssertEqual(peer.heads, peers[0].heads)
         }
     }
 
     func testSyncLargeConcurrentHistories() throws {
         let doc1 = Document()
-        let doc2 = doc1.fork()
-        let list1 = try doc1.putObject(obj: ObjId.ROOT, key: "list1", ty: .List)
-        let list2 = try doc2.putObject(obj: ObjId.ROOT, key: "list2", ty: .List)
+        let doc2 = doc1.snapshot.fork()
+        let list1 = try doc1.change { try $0.makeList("list1") }.result
+        let list2 = try doc2.change { try $0.makeList("list2") }.result
         for i in 0 ..< 500 {
-            try doc1.insert(obj: list1, index: UInt64(i), value: .Int(Int64(i)))
-            try doc2.insert(obj: list2, index: UInt64(i), value: .Int(Int64(i)))
+            try doc1.change { try $0.insert(.int(Int64(i)), at: i, in: list1) }
+            try doc2.change { try $0.insert(.int(Int64(i)), at: i, in: list2) }
             // Commit periodically so the histories contain many separate changes.
             if i % 10 == 0 {
-                doc1.commitWith()
-                doc2.commitWith()
             }
         }
 
         sync(doc1, SyncState(), doc2, SyncState())
 
-        XCTAssertEqual(doc1.heads(), doc2.heads())
-        XCTAssertEqual(doc1.length(obj: list2), 500)
-        XCTAssertEqual(doc2.length(obj: list1), 500)
+        XCTAssertEqual(doc1.heads, doc2.heads)
+        XCTAssertEqual(try doc1.snapshot.count(of: list2), 500)
+        XCTAssertEqual(try doc2.snapshot.count(of: list1), 500)
     }
 }
 
@@ -268,14 +266,14 @@ func sync(
         for _ in 0 ..< maxRounds {
             var quiet = true
 
-            if let msg = doc1.generateSyncMessage(state: sync1) {
+            if let msg = doc1.syncMessage(for: sync1) {
                 quiet = false
-                try doc2.receiveSyncMessage(state: sync2, message: msg)
+                try doc2.receiveSyncMessage(msg, from: sync2)
             }
 
-            if let msg = doc2.generateSyncMessage(state: sync2) {
+            if let msg = doc2.syncMessage(for: sync2) {
                 quiet = false
-                try doc1.receiveSyncMessage(state: sync1, message: msg)
+                try doc1.receiveSyncMessage(msg, from: sync1)
             }
 
             if quiet {

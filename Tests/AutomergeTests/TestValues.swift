@@ -4,26 +4,26 @@ import XCTest
 class ValuesTestCase: XCTestCase {
     func testValues() {
         let doc = Document()
-        try! doc.put(obj: ObjId.ROOT, key: "key1", value: .String("one"))
-        let list = try! doc.putObject(obj: ObjId.ROOT, key: "list", ty: .List)
+        try! doc.change { try $0.set("key1", to: .string("one")) }
+        let list = try! doc.change { try $0.makeList("list") }.result
 
         XCTAssertEqual(
-            try! doc.values(obj: ObjId.ROOT), [.Scalar(.String("one")), .Object(list, .List)]
+            try! doc.snapshot.entries().map(\.value), [.scalar(.string("one")), .list(list)]
         )
     }
 
     func testValuesAt() {
         let doc = Document()
-        try! doc.put(obj: ObjId.ROOT, key: "key1", value: .String("one"))
-        let list = try! doc.putObject(obj: ObjId.ROOT, key: "list", ty: .List)
+        try! doc.change { try $0.set("key1", to: .string("one")) }
+        let list = try! doc.change { try $0.makeList("list") }.result
 
-        let heads = doc.heads()
+        let heads = doc.heads
 
-        try! doc.put(obj: ObjId.ROOT, key: "key2", value: .String("two"))
+        try! doc.change { try $0.set("key2", to: .string("two")) }
 
         XCTAssertEqual(
-            try! doc.valuesAt(obj: ObjId.ROOT, heads: heads),
-            [.Scalar(.String("one")), .Object(list, .List)]
+            try! doc.snapshot(at: heads).entries().map(\.value),
+            [.scalar(.string("one")), .list(list)]
         )
     }
 }

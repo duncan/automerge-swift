@@ -4,128 +4,95 @@ import XCTest
 class MarksTestCase: XCTestCase {
     func testCrudMarks() {
         let doc = Document()
-        let text = try! doc.putObject(obj: ObjId.ROOT, key: "text", ty: ObjType.Text)
-        try! doc.spliceText(obj: text, start: 0, delete: 0, value: "Hello marks")
-        try! doc.mark(
-            obj: text,
-            start: 0,
-            end: 5,
-            expand: ExpandMark.none,
-            name: "bold",
-            value: ScalarValue.Boolean(true)
-        )
-        let marks = try! doc.marks(obj: text)
+        let text = try! doc.change { try $0.makeText("text") }.result
+        try! doc.change { try $0.insert("Hello marks", at: 0, in: text) }
+        try! doc.change { try $0.mark(0..<5, "bold", ScalarValue.bool(true), expand: MarkExpansion.none, in: text) }
+        let marks = try! doc.snapshot.marks(in: text)
         let expectedMarks = [
-            Mark(start: 0, end: 5, name: "bold", value: ScalarValue.Boolean(true)),
+            Mark(0..<5, name: "bold", value: ScalarValue.bool(true)),
         ]
         XCTAssertEqual(marks, expectedMarks)
 
-        // save the heads to use later in marksAt
-        let heads = doc.heads()
+        // save the heads to read that version later
+        let heads = doc.heads
 
         // Now remove the mark
-        try! doc.mark(obj: text, start: 0, end: 5, expand: ExpandMark.none, name: "bold", value: ScalarValue.Null)
-        let marksAfterDelete = try! doc.marks(obj: text)
+        try! doc.change { try $0.mark(0..<5, "bold", ScalarValue.null, expand: MarkExpansion.none, in: text) }
+        let marksAfterDelete = try! doc.snapshot.marks(in: text)
         XCTAssertEqual(marksAfterDelete.count, 0)
 
-        // Now check that marksAt still returns the marks
-        let marksAt = try! doc.marksAt(obj: text, heads: heads)
+        // Now check that the earlier version still has the marks
+        let marksAt = try! doc.snapshot(at: heads).marks(in: text)
         XCTAssertEqual(marksAt, expectedMarks)
     }
 
     func testMarkPatches() {
         let doc = Document()
-        let text = try! doc.putObject(obj: ObjId.ROOT, key: "text", ty: ObjType.Text)
-        try! doc.spliceText(obj: text, start: 0, delete: 0, value: "Hello marks")
+        let text = try! doc.change { try $0.makeText("text") }.result
+        try! doc.change { try $0.insert("Hello marks", at: 0, in: text) }
 
         // Make the marks on a fork so we can see the marks in patches when we merge
-        let fork = doc.fork()
-        try! fork.mark(
-            obj: text,
-            start: 0,
-            end: 5,
-            expand: ExpandMark.none,
-            name: "bold",
-            value: ScalarValue.Boolean(true)
-        )
-        let patches = try! doc.mergeWithPatches(other: fork)
+        let fork = doc.snapshot.fork()
+        try! fork.change { try $0.mark(0..<5, "bold", ScalarValue.bool(true), expand: MarkExpansion.none, in: text) }
+        let patches = try! doc.merge(fork.snapshot).patches()
         let expectedMarks = [
-            Mark(start: 0, end: 5, name: "bold", value: ScalarValue.Boolean(true)),
+            Mark(0..<5, name: "bold", value: ScalarValue.bool(true)),
         ]
-        XCTAssertEqual(patches, [Patch(
-            action: .Marks(text, expectedMarks),
-            path: [PathElement(obj: ObjId.ROOT, prop: .Key("text"))]
-        )])
+        XCTAssertEqual(patches.map(\.action), [.mark(expectedMarks)])
+        XCTAssertEqual(patches.map(\.object), [AnyObjectID(text)])
+        XCTAssertEqual(patches.first?.path.map(\.prop), [.key("text")])
 
         // Now splice some text in the fork and make sure the splice patch contains the marks
-        try! fork.spliceText(obj: text, start: 4, delete: 0, value: "oo")
-        let patchesAfterSplice = try! doc.mergeWithPatches(other: fork)
-        XCTAssertEqual(patchesAfterSplice, [Patch(
-            action: .SpliceText(obj: text, index: 4, value: "oo", marks: ["bold": .Scalar(.Boolean(true))]),
-            path: [PathElement(obj: ObjId.ROOT, prop: .Key("text"))]
-        )])
+        try! fork.change { try $0.insert("oo", at: 4, in: text) }
+        let patchesAfterSplice = try! doc.merge(fork.snapshot).patches()
+        XCTAssertEqual(patchesAfterSplice.map(\.action), [.insertText("oo", at: 4, marks: ["bold": .bool(true)])])
+        XCTAssertEqual(patchesAfterSplice.map(\.object), [AnyObjectID(text)])
     }
 
-    func testMarksAtIndex() throws {
+    func testOverlappingMarks() throws {
         let doc = Document()
-        let textId = try doc.putObject(obj: ObjId.ROOT, key: "text", ty: .Text)
-        try doc.spliceText(obj: textId, start: 0, delete: 0, value: "Hello World!")
-        try doc.mark(obj: textId, start: 2, end: 5, expand: .both, name: "italic", value: .Boolean(true))
-        try doc.mark(obj: textId, start: 1, end: 5, expand: .both, name: "bold", value: .Boolean(true))
+        let textId = try doc.change { try $0.makeText("text") }.result
+        try doc.change { try $0.insert("Hello World!", at: 0, in: textId) }
+        try doc.change { try $0.mark(2..<5, "italic", .bool(true), expand: .both, in: textId) }
+        try doc.change { try $0.mark(1..<5, "bold", .bool(true), expand: .both, in: textId) }
 
-        let marks = try doc.marksAt(obj: textId, position: .index(2))
+        let marks = try doc.snapshot.marks(in: textId)
 
-        XCTAssertEqual(marks, [
-            Mark(start: 2, end: 2, name: "bold", value: .Boolean(true)),
-            Mark(start: 2, end: 2, name: "italic", value: .Boolean(true)),
+        XCTAssertEqual(Set(marks), [
+            Mark(1..<5, name: "bold", value: .bool(true)),
+            Mark(2..<5, name: "italic", value: .bool(true)),
         ])
     }
 
-    func testMarksAtCursor() throws {
+    func testACursorFromAnotherDocumentThrows() throws {
         let doc = Document()
-        let textId = try doc.putObject(obj: ObjId.ROOT, key: "text", ty: .Text)
-        try doc.spliceText(obj: textId, start: 0, delete: 0, value: "Hello World!")
-        try doc.mark(obj: textId, start: 2, end: 5, expand: .both, name: "italic", value: .Boolean(true))
-        try doc.mark(obj: textId, start: 1, end: 5, expand: .both, name: "bold", value: .Boolean(true))
-
-        let cursor = try doc.cursor(obj: textId, position: 2)
-        let marks = try doc.marksAt(obj: textId, position: .cursor(cursor))
-
-        XCTAssertEqual(marks, [
-            Mark(start: 2, end: 2, name: "bold", value: .Boolean(true)),
-            Mark(start: 2, end: 2, name: "italic", value: .Boolean(true)),
-        ])
-    }
-
-    func testMarksAtCursorFromAnotherDocumentThrows() throws {
-        let doc = Document()
-        let textId = try doc.putObject(obj: ObjId.ROOT, key: "text", ty: .Text)
-        try doc.spliceText(obj: textId, start: 0, delete: 0, value: "Hello")
+        let textId = try doc.change { try $0.makeText("text") }.result
+        try doc.change { try $0.insert("Hello", at: 0, in: textId) }
 
         let otherDoc = Document()
-        let otherTextId = try otherDoc.putObject(obj: ObjId.ROOT, key: "text", ty: .Text)
-        try otherDoc.spliceText(obj: otherTextId, start: 0, delete: 0, value: "Hello World!")
-        let foreignCursor = try otherDoc.cursor(obj: otherTextId, position: 8)
+        let otherTextId = try otherDoc.change { try $0.makeText("text") }.result
+        try otherDoc.change { try $0.insert("Hello World!", at: 0, in: otherTextId) }
+        let foreignCursor = try otherDoc.snapshot.cursor(at: 8, in: otherTextId)
 
-        // Previously a Rust panic, surfaced as an internal UniFFI error rather than a DocError.
-        XCTAssertThrowsError(try doc.marksAt(obj: textId, position: .cursor(foreignCursor))) { error in
-            XCTAssertTrue(error is DocError, "expected DocError, got \(error)")
+        // Previously a Rust panic, surfaced as an internal UniFFI error rather than a AutomergeError.
+        XCTAssertThrowsError(try doc.snapshot.position(of: foreignCursor, in: textId)) { error in
+            XCTAssertTrue(error is AutomergeError, "expected AutomergeError, got \(error)")
         }
     }
 
-    func testMarksAtCursorWithHeadsBeforeCursorExistedThrows() throws {
+    func testACursorInAVersionBeforeItsElementThrows() throws {
         let doc = Document()
-        let textId = try doc.putObject(obj: ObjId.ROOT, key: "text", ty: .Text)
-        try doc.spliceText(obj: textId, start: 0, delete: 0, value: "Hello")
-        let headsBeforeCursor = doc.heads()
+        let textId = try doc.change { try $0.makeText("text") }.result
+        try doc.change { try $0.insert("Hello", at: 0, in: textId) }
+        let headsBeforeCursor = doc.heads
 
-        try doc.spliceText(obj: textId, start: 5, delete: 0, value: " World!")
-        let cursor = try doc.cursor(obj: textId, position: 8)
+        try doc.change { try $0.insert(" World!", at: 5, in: textId) }
+        let cursor = try doc.snapshot.cursor(at: 8, in: textId)
 
         XCTAssertThrowsError(
-            try doc.marksAt(obj: textId, position: .cursor(cursor), heads: headsBeforeCursor)
+            try doc.snapshot(at: headsBeforeCursor).position(of: cursor, in: textId)
         ) { error in
-            XCTAssertTrue(error is DocError, "expected DocError, got \(error)")
+            XCTAssertTrue(error is AutomergeError, "expected AutomergeError, got \(error)")
         }
     }
 }

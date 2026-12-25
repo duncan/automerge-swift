@@ -55,7 +55,7 @@ struct UpstreamCorpusTests {
     @Test("Fuzz crashers are rejected when loaded", arguments: crashers)
     func crasherIsRejectedByLoad(name: String, reason: String) throws {
         let data = try Corpus.data("upstream/fuzz-crashers/\(name)")
-        let error = #expect(throws: LoadError.self) { try Document(data) }
+        let error = #expect(throws: AutomergeError.self) { try Document(data) }
         #expect(error?.localizedDescription.contains(reason) == true, "\(String(describing: error))")
     }
 
@@ -63,48 +63,48 @@ struct UpstreamCorpusTests {
     func crasherIsRejectedByApply(name: String) throws {
         let data = try Corpus.data("upstream/fuzz-crashers/\(name)")
         let doc = Document()
-        #expect(throws: DocError.self) { try doc.applyEncodedChanges(encoded: data) }
-        #expect(doc.heads().isEmpty)
-        #expect(try doc.keys(obj: .ROOT).isEmpty)
+        #expect(throws: AutomergeError.self) { try doc.apply(data) }
+        #expect(doc.heads.isEmpty)
+        #expect(try doc.snapshot.keys().isEmpty)
     }
 
     @Test("Invalid fixtures are rejected", arguments: invalidFixtures)
     func invalidFixtureIsRejected(name: String, reason: String) throws {
         let data = try Corpus.data("upstream/fixtures/\(name)")
-        let error = #expect(throws: LoadError.self) { try Document(data) }
+        let error = #expect(throws: AutomergeError.self) { try Document(data) }
         #expect(error?.localizedDescription.contains(reason) == true, "\(String(describing: error))")
     }
 
     @Test("Two change chunks load in any form", arguments: twoChangeChunks)
     func twoChangeChunksLoad(name: String) throws {
         let doc = try Document(Corpus.data("upstream/fixtures/\(name)"))
-        guard case let .Object(map, .Map) = try doc.get(obj: .ROOT, key: "a") else {
+        guard case let .map(map) = try doc.snapshot["a"] else {
             Issue.record("expected a map at `a`")
             return
         }
-        #expect(try doc.get(obj: map, key: "a") == .Scalar(.String("b")))
-        #expect(try doc.keys(obj: .ROOT) == ["a"])
-        #expect(try doc.keys(obj: map) == ["a"])
+        #expect(try doc.snapshot["a", in: map] == .scalar(.string("b")))
+        #expect(try doc.snapshot.keys() == ["a"])
+        #expect(try doc.snapshot.keys(in: map) == ["a"])
     }
 
     @Test("A minimally encoded counter loads")
     func counterValueLoads() throws {
         let doc = try Document(Corpus.data("upstream/fixtures/counter_value_is_ok.automerge"))
-        #expect(try doc.get(obj: .ROOT, key: "a") == .Scalar(.Counter(2000)))
+        #expect(try doc.snapshot["a"] == .scalar(.counter(2000)))
     }
 
     @Test("Valid fixtures survive a save and reload", arguments: validFixtures)
     func validFixtureRoundTrips(name: String) throws {
         let original = try Document(Corpus.data("upstream/fixtures/\(name)"))
-        let saved = original.save()
+        let saved = original.snapshot.save()
         let reloaded = try Document(saved)
-        #expect(reloaded.heads() == original.heads())
-        #expect(reloaded.save() == saved)
+        #expect(reloaded.heads == original.heads)
+        #expect(reloaded.snapshot.save() == saved)
 
         // Loading the bytes as changes into an empty document produces the same history.
         let applied = Document()
-        try applied.applyEncodedChanges(encoded: Corpus.data("upstream/fixtures/\(name)"))
-        #expect(applied.heads() == original.heads())
-        #expect(applied.save() == saved)
+        try applied.apply(Corpus.data("upstream/fixtures/\(name)"))
+        #expect(applied.heads == original.heads)
+        #expect(applied.snapshot.save() == saved)
     }
 }

@@ -1,70 +1,50 @@
-# Tracking Changes and History
+# Changes and history
 
-Track, inspect, and synchronize the changes within Automerge documents.
+Look at earlier versions of a document, and find who changed what.
 
-## Overview
+## Versions
 
-An Automerge document is a little like a git repository in that it is composed of a graph of changes, each identified by a hash. 
-Like a git repository, a point in the history of an Automerge document can be referenced by its hash. 
-_Unlike_ a git repository, an Automerge document can have multiple heads for a given point in time, representing a merge of concurrent changes. 
-
-### Heads and change hashes
-
-From time to time you may want to refer to a particular point in the document history. 
-For example, you may want to read values at a past point in time, or get the changes since that time.
-Use ``Document/heads()`` to obtain the current heads of the document, which returns a set of ``ChangeHash``.
-The set of `ChangeHash` that Automerge returns represent a discrete point in time for an Automerge document.
-`Document` includes families of methods that accept `[ChangeHash]` to retrieve values or objects from that point in time.
-
-Each ``Change`` carries the time it was made, an optional message, and the actor that made it.
-To describe a document's history without reading the encoded bytes of every change, use ``Document/changeMetadata(since:)``, which returns a ``ChangeMetadata`` for each change.
-To also record who made a change, give the document an author.
-
-### Authors and actors
-
-An ``ActorId`` identifies one copy of a document. Automerge creates it for you, and every change records it.
-An ``AuthorId`` identifies who is making changes: a person, an app, or whatever else your app attributes changes to.
-One author usually has several actors, for example one for each device they edit on.
-
-Provide the author when you create or load a document, then look it up for any change:
+A document keeps every change, each identified by a ``ChangeHash``. Like a commit in Git, a change records which changes it follows. A version of a document is named by its ``Heads``: the changes that nothing follows yet. There can be more than one, after a merge.
 
 ```swift
-let doc = try Document(savedData, author: AuthorId(uuid: currentUser.id))
-try doc.put(obj: ObjId.ROOT, key: "title", value: .String("Hello"))
+let before = document.heads
+try document.change { try $0.set("title", to: "Later") }
 
-for hash in doc.getHistory() {
-    if let change = doc.change(hash: hash), let author = doc.author(of: change) {
-        print("\(author) made a change at \(change.timestamp)")
-    }
+let earlier = try document.snapshot(at: before)
+```
+
+``Document/snapshot(at:)`` throws ``AutomergeError/unknownHeads`` if the document doesn't have that version. To edit from an earlier version, fork its snapshot and merge the fork back.
+
+``Snapshot/changes(since:)`` lists the changes in a version, with the actor, author, message and date of each.
+
+## What changed
+
+``Snapshot/patches(from:)`` compares two versions. Each ``Patch`` names an object and says what happened to it. Apply them in order: positions in each patch are the ones after the patches before it.
+
+Everything that changes a document returns a ``DocumentChange``, with the heads before and after and the patches. To follow every change that a document gets, use ``Document/changes()``:
+
+```swift
+for await change in document.changes() where change.origin == .remote {
+    show(change.patches())
 }
 ```
 
-The author isn't saved with the document, because the same data can be loaded by different people. Provide it each time you load.
-Author IDs are permanent and sent to every peer, so use an opaque identifier such as a UUID rather than a name or an email address.
+## Authors and actors
 
-A few rules explain the rest of the API:
+An ``ActorID`` identifies one copy of a document. Automerge makes it for you, and every change records it. An ``AuthorID`` identifies who makes the changes: a person, an app, or whatever else you attribute changes to. One author usually has several actors, such as one for each device.
 
-- **An actor has one author.** Automerge stores the author in the actor's first change, and it applies to all the actor's changes. That is why ``Change/recordedAuthor`` is `nil` for most changes, and why you look up authors with ``Document/author(of:)`` or ``Document/author(for:)``.
-- **Changing the author changes the actor.** ``Document/setAuthor(_:)`` gives the document a new, random actor, after saving any changes in progress under the previous author.
-- **Let the document choose its actors.** A document can't use an actor whose changes have a different author from its own, and having no author counts as different from having one. ``Document/setActor(_:)`` throws if you try, and assigning ``Document/actor`` leaves it as it is.
-- **Lookups see finished changes.** ``Document/authors``, ``Document/author(for:)``, and ``Document/actors(for:)`` include a change once the document has saved or synced it, or you've called ``Document/heads()`` or ``Document/commitWith(message:timestamp:)``. Edits still in progress aren't included.
+Give the document its author when you make or load it, then look up the author of any change:
 
-Both ``Document/fork()`` and ``Document/forkAt(heads:)`` keep the document's author.
+```swift
+let document = try Document(data, author: AuthorID(uuid: person.id))
+for change in try document.snapshot.changes() {
+    print(change.author, change.timestamp)
+}
+```
 
-### Forking and Merging
+The document's own author isn't saved, because different people can load the same data. Author IDs in changes are permanent and go to everyone who gets the document, so use a UUID rather than a name or an email address.
 
-You can create a fork a document using ``Document/fork()``, or ``Document/forkAt(heads:)`` to get a fork of the document at a specific point in time.
-Likewise, you can merge one Document into another using ``Document/merge(other:)``, which applies any changes from the other document.
-
-When working with multiple documents, it is important that the documents source with the same shared history, or merges (or sync) may have unpredictable, although consistent, results.
-To take full advantage of Automerge's capabilities, work from forks of a single document rather than creating separate Documents, even with the same schema.
-
-### Getting notified of what changed
-
-When you apply changes received from a remote document (or merged from a separate local document) you may want to know what changed within the `Document`, for example to update an app's user interface.
-To get this detail, use ``Document/receiveSyncMessageWithPatches(state:message:)``, which operates like `Document/receiveSyncMessage(state:message:)`, and additionally returns an array of patches, represented by the type ``Patch``.
-
-Inspect a patch to see what action Automerge applied by inspecting the ``Patch/action`` property (represented by the enumeration ``PatchAction``).
-The property ``Patch/path`` represents the path through the document schema to the element that was updated, represented by an array of ``PathElement``.
-`PathElement` has an object Id (``PathElement/obj``) property and a ``PathElement/prop`` property.
-`Prop` is an enumeration that represents either a key to a dictionary and it's value, or the index location within an array.
+- **An actor has one author.** Automerge stores it in the actor's first change, so ``Change/recordedAuthor`` is `nil` for the others. ``ChangeMetadata/author`` and ``Snapshot/author(of:)`` cover every change.
+- **Changing the author changes the actor.** Setting ``Document/author`` gives the document a new actor.
+- **Let the document choose its actors.** ``Document/setActor(_:)`` throws if the actor's changes have a different author.
+- **A fork has its own actor**, and keeps the document's author.

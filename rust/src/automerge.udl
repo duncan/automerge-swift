@@ -19,12 +19,6 @@ typedef sequence<u8> ActorId;
 typedef sequence<u8> Cursor;
 
 [Enum]
-interface Position {
-    Cursor ( Cursor position );
-    Index ( u64 position );
-};
-
-[Enum]
 interface ScalarValue {
     Bytes( sequence<u8> value);
     String( string value );
@@ -52,6 +46,12 @@ enum ObjType {
 
 [Error] enum DocError {
     "WrongObjectType",
+    "UnknownObject",
+    "InvalidIndex",
+    "InvalidCursor",
+    "NotACounter",
+    "UnknownHeads",
+    "ActorInUse",
     "Internal",
 };
 
@@ -225,22 +225,17 @@ interface Doc {
     sequence<sequence<u8>> authors();
     sequence<u8>? author_for_actor(ActorId actor);
     sequence<ActorId> actors_for_author(sequence<u8> author);
-    Doc fork();
     [Throws=DocError]
-    Doc fork_at(sequence<ChangeHash> heads);
+    Doc fork(sequence<ChangeHash> heads);
 
     [Throws=DocError]
-    void put_in_map(ObjId obj, string key, ScalarValue value);
+    HydratedValue hydrate(ObjId obj, sequence<ChangeHash>? heads);
     [Throws=DocError]
-    ObjId put_object_in_map(ObjId obj, string key, ObjType obj_type);
+    ObjId? put_value_in_map(ObjId obj, string key, HydratedValue value);
     [Throws=DocError]
-    void put_in_list(ObjId obj, u64 index, ScalarValue value);
+    ObjId? put_value_in_list(ObjId obj, u64 index, HydratedValue value, boolean insert);
     [Throws=DocError]
-    ObjId put_object_in_list(ObjId obj, u64 index, ObjType obj_type);
-    [Throws=DocError]
-    void insert_in_list(ObjId obj, u64 index, ScalarValue value);
-    [Throws=DocError]
-    ObjId insert_object_in_list(ObjId obj, u64 index, ObjType obj_type);
+    void update_object(ObjId obj, HydratedValue value);
 
     [Throws=DocError]
     void splice_text(ObjId obj, u64 start, i64 delete, string chars);
@@ -259,10 +254,8 @@ interface Doc {
     [Throws=DocError]
     sequence<Mark> marks_at(ObjId obj, sequence<ChangeHash> heads);
     [Throws=DocError]
-    sequence<Mark> marks_at_position(ObjId obj, Position position, sequence<ChangeHash> heads);
+    sequence<Mark> marks_at_index(ObjId obj, u64 index, sequence<ChangeHash>? heads);
 
-    [Throws=DocError]
-    ObjId split_block(ObjId obj, u64 index);
     [Throws=DocError]
     ObjId split_block_with_value(ObjId obj, u64 index, record<string, HydratedValue> block);
     [Throws=DocError]
@@ -301,16 +294,6 @@ interface Doc {
     Value? get_at_in_list(ObjId obj, u64 index, sequence<ChangeHash> heads);
 
     [Throws=DocError]
-    sequence<Value> get_all_in_map(ObjId obj, string key);
-    [Throws=DocError]
-    sequence<Value> get_all_in_list(ObjId obj, u64 index);
-
-    [Throws=DocError]
-    sequence<Value> get_all_at_in_map(ObjId obj, string key, sequence<ChangeHash> heads);
-    [Throws=DocError]
-    sequence<Value> get_all_at_in_list(ObjId obj, u64 index, sequence<ChangeHash> heads);
-
-    [Throws=DocError]
     sequence<Candidate> candidates_in_map(ObjId obj, string key, sequence<ChangeHash>? heads);
     [Throws=DocError]
     sequence<Candidate> candidates_in_list(ObjId obj, u64 index, sequence<ChangeHash>? heads);
@@ -319,9 +302,6 @@ interface Doc {
     string text(ObjId obj);
     [Throws=DocError]
     string text_at(ObjId obj, sequence<ChangeHash> heads);
-
-    sequence<string> map_keys(ObjId obj);
-    sequence<string> map_keys_at(ObjId obj, sequence<ChangeHash> heads);
 
     [Throws=DocError]
     sequence<KeyValue> map_entries(ObjId obj);
@@ -344,12 +324,14 @@ interface Doc {
 
     sequence<ChangeHash> heads();
 
-    sequence<ChangeHash> changes();
+    boolean has_changes(sequence<ChangeHash> hashes);
+    boolean covers(sequence<ChangeHash> heads, sequence<ChangeHash> hashes);
+    [Throws=DocError]
+    sequence<ChangeHash> changes(sequence<ChangeHash> heads);
 
     Change? change_by_hash(ChangeHash hash);
-    sequence<ChangeMetadata> changes_metadata(sequence<ChangeHash> heads);
-    ChangeMetadata? change_metadata_by_hash(ChangeHash hash);
-    Change? last_local_change();
+    [Throws=DocError]
+    sequence<ChangeMetadata> changes_metadata(sequence<ChangeHash> since, sequence<ChangeHash> heads);
     sequence<ChangeHash> missing_deps(sequence<ChangeHash> heads);
 
     sequence<Patch> difference(sequence<ChangeHash> before, sequence<ChangeHash> after);
@@ -362,27 +344,21 @@ interface Doc {
     ChangeHash empty_change(string? msg, i64 time);
     u64 rollback();
 
-    sequence<u8> save();
+    [Throws=DocError]
+    sequence<u8> save(sequence<ChangeHash> heads);
 
     [Throws=DocError]
-    void merge(Doc other);
-    [Throws=DocError]
-    sequence<Patch> merge_with_patches(Doc other);
+    void merge(Doc other, sequence<ChangeHash> heads);
 
     sequence<u8>? generate_sync_message(SyncState state);
     boolean has_our_changes(SyncState state);
     [Throws=ReceiveSyncError]
     void receive_sync_message(SyncState state, sequence<u8> msg);
-    [Throws=ReceiveSyncError]
-    sequence<Patch> receive_sync_message_with_patches(SyncState state, sequence<u8> msg);
 
-    sequence<u8> encode_new_changes();
     [Throws=DocError]
-    sequence<u8> encode_changes_since(sequence<ChangeHash> heads);
+    sequence<u8> encode_changes(sequence<ChangeHash> since, sequence<ChangeHash> heads);
     [Throws=DocError]
     void apply_encoded_changes(sequence<u8> changes);
-    [Throws=DocError]
-    sequence<Patch> apply_encoded_changes_with_patches(sequence<u8> changes);
 
     [Throws=DocError]
     Cursor cursor(ObjId obj, u64 position, MoveCursor move_cursor);

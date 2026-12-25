@@ -2,86 +2,87 @@ import Automerge
 import XCTest
 
 class CandidatesTestCase: XCTestCase {
-    private func document(actor: UInt8) -> Document {
+    private func document(actor: UInt8) throws -> Document {
         let doc = Document()
-        doc.actor = ActorId(data: Data([actor]))!
+        try doc.setActor(ActorID(data: Data([actor]))!)
         return doc
     }
 
-    private func fork(_ doc: Document, actor: UInt8) -> Document {
-        let copy = doc.fork()
-        copy.actor = ActorId(data: Data([actor]))!
+    private func fork(_ doc: Document, actor: UInt8) throws -> Document {
+        let copy = doc.snapshot.fork()
+        try copy.setActor(ActorID(data: Data([actor]))!)
         return copy
     }
 
     func testConflictingKeyReturnsEveryValueWithItsOperation() throws {
-        let doc = document(actor: 0xAA)
-        try doc.put(obj: .ROOT, key: "key", value: .String("first"))
-        let other = fork(doc, actor: 0xBB)
-        try doc.put(obj: .ROOT, key: "key", value: .String("ours"))
-        try other.put(obj: .ROOT, key: "key", value: .String("theirs"))
-        try doc.merge(other: other)
+        let doc = try document(actor: 0xAA)
+        try doc.change { try $0.set("key", to: .string("first")) }
+        let other = try fork(doc, actor: 0xBB)
+        try doc.change { try $0.set("key", to: .string("ours")) }
+        try other.change { try $0.set("key", to: .string("theirs")) }
+        try doc.merge(other.snapshot)
 
-        let candidates = try doc.candidates(obj: .ROOT, key: "key")
+        let candidates = try doc.snapshot.candidates("key")
         XCTAssertEqual(candidates.map(\.id.description), ["2@aa", "2@bb"])
-        XCTAssertEqual(candidates.map(\.value), [.Scalar(.String("ours")), .Scalar(.String("theirs"))])
+        XCTAssertEqual(candidates.map(\.value), [.scalar(.string("ours")), .scalar(.string("theirs"))])
         XCTAssertEqual(candidates.map(\.id.actor), [doc.actor, other.actor])
-        XCTAssertEqual(candidates.last?.value, try doc.get(obj: .ROOT, key: "key"))
+        XCTAssertEqual(candidates.last?.value, try doc.snapshot["key"])
 
         // The other copy sees the same candidates.
-        try other.merge(other: doc)
-        XCTAssertEqual(try other.candidates(obj: .ROOT, key: "key"), candidates)
+        try other.merge(doc.snapshot)
+        XCTAssertEqual(try other.snapshot.candidates("key"), candidates)
     }
 
     func testEqualValuesStaySeparate() throws {
-        let doc = document(actor: 0xAA)
-        let other = fork(doc, actor: 0xBB)
+        let doc = try document(actor: 0xAA)
+        let other = try fork(doc, actor: 0xBB)
         for (doc, key) in [(doc, "same"), (other, "same")] {
-            try doc.put(obj: .ROOT, key: key, value: .Int(1))
+            try doc.change { try $0.set(key, to: .int(1)) }
         }
         // These two spellings of "é" are equal as Swift strings.
-        try doc.put(obj: .ROOT, key: "accent", value: .String("\u{e9}"))
-        try other.put(obj: .ROOT, key: "accent", value: .String("e\u{301}"))
-        try doc.merge(other: other)
+        try doc.change { try $0.set("accent", to: .string("\u{e9}")) }
+        try other.change { try $0.set("accent", to: .string("e\u{301}")) }
+        try doc.merge(other.snapshot)
 
-        XCTAssertEqual(try doc.getAll(obj: .ROOT, key: "same").count, 1)
-        XCTAssertEqual(try doc.candidates(obj: .ROOT, key: "same").map(\.id.description), ["1@aa", "1@bb"])
-        let scalars = try doc.candidates(obj: .ROOT, key: "accent").map { candidate -> Int in
-            guard case .Scalar(.String(let string)) = candidate.value else { return 0 }
+        XCTAssertEqual(try Set(doc.snapshot.candidates("same").map(\.value)).count, 1)
+        XCTAssertEqual(try doc.snapshot.candidates("same").map(\.id.description), ["1@aa", "1@bb"])
+        let scalars = try doc.snapshot.candidates("accent").map { candidate -> Int in
+            guard case .scalar(.string(let string)) = candidate.value else { return 0 }
             return string.unicodeScalars.count
         }
         XCTAssertEqual(scalars, [1, 2])
     }
 
     func testListIndexAndPastHeads() throws {
-        let doc = document(actor: 0xAA)
-        let list = try doc.putObject(obj: .ROOT, key: "list", ty: .List)
-        try doc.insert(obj: list, index: 0, value: .Int(0))
-        let start = doc.heads()
-        let other = fork(doc, actor: 0xBB)
-        try doc.put(obj: list, index: 0, value: .Int(1))
-        let map = try other.putObject(obj: list, index: 0, ty: .Map)
-        try doc.merge(other: other)
-        let conflicted = doc.heads()
-        try doc.put(obj: list, index: 0, value: .Int(3))
-        try doc.put(obj: .ROOT, key: "key", value: .Int(4))
+        let doc = try document(actor: 0xAA)
+        let list = try doc.change { try $0.makeList("list") }.result
+        try doc.change { try $0.insert(.int(0), at: 0, in: list) }
+        let start = doc.heads
+        let other = try fork(doc, actor: 0xBB)
+        try doc.change { try $0.set(0, to: .int(1), in: list) }
+        let map = try other.change { edit in
+            try edit.set(0, to: .map([:]), in: list)
+            return try edit[0, in: list]
+        }.result
+        try doc.merge(other.snapshot)
+        let conflicted = doc.heads
+        try doc.change { try $0.set(0, to: .int(3), in: list) }
+        try doc.change { try $0.set("key", to: .int(4)) }
 
-        XCTAssertEqual(try doc.candidates(obj: list, index: 0).map(\.value), [.Scalar(.Int(3))])
-        XCTAssertEqual(try doc.candidates(obj: list, index: 0, heads: start).map(\.value), [.Scalar(.Int(0))])
-        let candidates = try doc.candidates(obj: list, index: 0, heads: conflicted)
-        XCTAssertEqual(candidates.map(\.value), [.Scalar(.Int(1)), .Object(map, .Map)])
+        XCTAssertEqual(try doc.snapshot.candidates(at: 0, in: list).map(\.value), [.scalar(.int(3))])
+        XCTAssertEqual(try doc.snapshot(at: start).candidates(at: 0, in: list).map(\.value), [.scalar(.int(0))])
+        let candidates = try doc.snapshot(at: conflicted).candidates(at: 0, in: list)
+        XCTAssertEqual(candidates.map(\.value), [.scalar(.int(1)), try XCTUnwrap(map)])
         XCTAssertEqual(candidates.map(\.id.description), ["3@aa", "3@bb"])
 
-        XCTAssertEqual(try doc.candidates(obj: .ROOT, key: "key").count, 1)
-        XCTAssertEqual(try doc.candidates(obj: .ROOT, key: "key", heads: conflicted), [])
+        XCTAssertEqual(try doc.snapshot.candidates("key").count, 1)
+        XCTAssertEqual(try doc.snapshot(at: conflicted).candidates("key"), [])
     }
 
-    func testNothingThereAndWrongObject() throws {
-        let doc = document(actor: 0xAA)
-        let list = try doc.putObject(obj: .ROOT, key: "list", ty: .List)
-        XCTAssertEqual(try doc.candidates(obj: .ROOT, key: "missing"), [])
-        XCTAssertEqual(try doc.candidates(obj: list, index: 0), [])
-        XCTAssertThrowsError(try doc.candidates(obj: list, key: "key"))
-        XCTAssertThrowsError(try doc.candidates(obj: .ROOT, index: 0))
+    func testNothingThere() throws {
+        let doc = try document(actor: 0xAA)
+        let list = try doc.change { try $0.makeList("list") }.result
+        XCTAssertEqual(try doc.snapshot.candidates("missing"), [])
+        XCTAssertEqual(try doc.snapshot.candidates(at: 0, in: list), [])
     }
 }

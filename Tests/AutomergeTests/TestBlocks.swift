@@ -2,7 +2,7 @@
 import XCTest
 
 private func blockValue(_ type: String) -> [String: AutomergeValue] {
-    ["type": .scalar(.String(type)), "parents": .array([]), "attrs": .dict([:])]
+    ["type": .scalar(.string(type)), "parents": .list([]), "attrs": .map([:])]
 }
 
 /// Asserts that an expression throws the document error for the wrong object type.
@@ -12,7 +12,7 @@ private func assertThrowsWrongObjectType<T>(
     line: UInt = #line
 ) {
     XCTAssertThrowsError(try expression(), file: file, line: line) { error in
-        guard let docError = error as? DocError, case .WrongObjectType = docError.inner else {
+        guard let docError = error as? AutomergeError, docError == .wrongObjectType else {
             return XCTFail("Expected WrongObjectType, got \(error)", file: file, line: line)
         }
     }
@@ -23,15 +23,15 @@ class BlocksTestCase: XCTestCase {
 
     func testSplitBlockInsertsAMarker() throws {
         let doc = Document()
-        let text = try doc.putObject(obj: ObjId.ROOT, key: "text", ty: .Text)
-        try doc.spliceText(obj: text, start: 0, delete: 0, value: "🐻🐻🐻bbbccc")
-        let block = try doc.splitBlock(obj: text, index: 6)
-        try doc.put(obj: block, key: "type", value: .String("li"))
+        let text = try doc.change { try $0.makeText("text") }.result
+        try doc.change { try $0.insert("🐻🐻🐻bbbccc", at: 0, in: text) }
+        let block = try doc.change { try $0.insertBlock(at: 6, in: text) }.result
+        try doc.change { try $0.set("type", to: .string("li"), in: block) }
 
-        XCTAssertEqual(try doc.text(obj: text), "🐻🐻🐻bbb\u{FFFC}ccc")
-        XCTAssertEqual(try doc.spans(obj: text), [
+        XCTAssertEqual(try doc.snapshot.string(of: text), "🐻🐻🐻bbb\u{FFFC}ccc")
+        XCTAssertEqual(try doc.snapshot.spans(in: text), [
             .text("🐻🐻🐻bbb", marks: [:]),
-            .block(["type": .scalar(.String("li"))]),
+            .block(["type": .scalar(.string("li"))]),
             .text("ccc", marks: [:]),
         ])
     }
@@ -39,194 +39,185 @@ class BlocksTestCase: XCTestCase {
     func testSplitBlockWithContents() throws {
         // Matches "can split a block" in automerge-wasm's blocks tests.
         let doc = Document()
-        let text = try doc.putObject(obj: ObjId.ROOT, key: "list", ty: .Text)
-        try doc.spliceText(obj: text, start: 0, delete: 0, value: "🐻🐻🐻bbbccc")
-        try doc.splitBlock(obj: text, index: 6, block: [
-            "type": .scalar(.String("li")),
-            "parents": .array([.scalar(.String("ul"))]),
-            "attrs": .dict(["kind": .scalar(.String("todo")), "caption": .text("A caption")]),
-        ])
+        let text = try doc.change { try $0.makeText("list") }.result
+        try doc.change { try $0.insert("🐻🐻🐻bbbccc", at: 0, in: text) }
+        try doc.change { try $0.insertBlock([
+            "type": .scalar(.string("li")),
+            "parents": .list([.scalar(.string("ul"))]),
+            "attrs": .map(["kind": .scalar(.string("todo")), "caption": .text("A caption")]),
+        ], at: 6, in: text) }
 
         let expected: [String: AutomergeValue] = [
-            "type": .scalar(.String("li")),
-            "parents": .array([.scalar(.String("ul"))]),
-            "attrs": .dict(["kind": .scalar(.String("todo")), "caption": .text("A caption")]),
+            "type": .scalar(.string("li")),
+            "parents": .list([.scalar(.string("ul"))]),
+            "attrs": .map(["kind": .scalar(.string("todo")), "caption": .text("A caption")]),
         ]
-        XCTAssertEqual(try doc.spans(obj: text), [
+        XCTAssertEqual(try doc.snapshot.spans(in: text), [
             .text("🐻🐻🐻bbb", marks: [:]),
             .block(expected),
             .text("ccc", marks: [:]),
         ])
-        XCTAssertEqual(try doc.block(obj: text, index: 6), expected)
+        XCTAssertEqual(try doc.snapshot.block(at: 6, in: text), expected)
 
         // Text within a block is an Automerge text object, which can be edited in place.
-        guard case let .Object(block, .Map) = try doc.values(obj: text)[6],
-              case let .Object(attrs, .Map) = try doc.get(obj: block, key: "attrs"),
-              case let .Object(caption, .Text) = try doc.get(obj: attrs, key: "caption")
+        guard case let .map(block) = try doc.snapshot[6, in: text],
+              case let .map(attrs) = try doc.snapshot["attrs", in: block],
+              case let .text(caption) = try doc.snapshot["caption", in: attrs]
         else {
             return XCTFail("Expected a caption text object in the block's attrs")
         }
-        try doc.spliceText(obj: caption, start: 9, delete: 0, value: ", edited")
-        XCTAssertEqual(try doc.text(obj: caption), "A caption, edited")
+        try doc.change { try $0.insert(", edited", at: 9, in: caption) }
+        XCTAssertEqual(try doc.snapshot.string(of: caption), "A caption, edited")
     }
 
     func testBlockReturnsNilForText() throws {
         let doc = Document()
-        let text = try doc.putObject(obj: ObjId.ROOT, key: "text", ty: .Text)
-        try doc.spliceText(obj: text, start: 0, delete: 0, value: "abc")
-        XCTAssertNil(try doc.block(obj: text, index: 1))
+        let text = try doc.change { try $0.makeText("text") }.result
+        try doc.change { try $0.insert("abc", at: 0, in: text) }
+        XCTAssertNil(try doc.snapshot.block(at: 1, in: text))
     }
 
     func testJoinBlock() throws {
         let doc = Document()
-        let text = try doc.putObject(obj: ObjId.ROOT, key: "text", ty: .Text)
-        try doc.spliceText(obj: text, start: 0, delete: 0, value: "🐻🐻🐻bbbccc")
-        try doc.splitBlock(obj: text, index: 6, block: paragraph)
-        try doc.joinBlock(obj: text, index: 6)
-        XCTAssertEqual(try doc.text(obj: text), "🐻🐻🐻bbbccc")
-        XCTAssertEqual(try doc.spans(obj: text), [.text("🐻🐻🐻bbbccc", marks: [:])])
+        let text = try doc.change { try $0.makeText("text") }.result
+        try doc.change { try $0.insert("🐻🐻🐻bbbccc", at: 0, in: text) }
+        try doc.change { try $0.insertBlock(paragraph, at: 6, in: text) }
+        try doc.change { try $0.removeBlock(at: 6, from: text) }
+        XCTAssertEqual(try doc.snapshot.string(of: text), "🐻🐻🐻bbbccc")
+        XCTAssertEqual(try doc.snapshot.spans(in: text), [.text("🐻🐻🐻bbbccc", marks: [:])])
     }
 
-    func testJoinAndUpdateBlockRejectCharacters() throws {
+    func testRemovingAndReplacingBlocksRejectCharacters() throws {
         let doc = Document()
-        let text = try doc.putObject(obj: ObjId.ROOT, key: "text", ty: .Text)
-        try doc.spliceText(obj: text, start: 0, delete: 0, value: "abc")
-        assertThrowsWrongObjectType(try doc.joinBlock(obj: text, index: 1))
-        assertThrowsWrongObjectType(try doc.updateBlock(obj: text, index: 1, block: paragraph))
-        XCTAssertEqual(try doc.text(obj: text), "abc")
-    }
-
-    func testBlockMethodsRejectObjectsOtherThanText() throws {
-        let doc = Document()
-        let list = try doc.putObject(obj: ObjId.ROOT, key: "list", ty: .List)
-        try doc.insert(obj: list, index: 0, value: .String("a"))
-        assertThrowsWrongObjectType(try doc.splitBlock(obj: list, index: 0))
-        assertThrowsWrongObjectType(try doc.spans(obj: list))
-        assertThrowsWrongObjectType(try doc.block(obj: list, index: 0))
+        let text = try doc.change { try $0.makeText("text") }.result
+        try doc.change { try $0.insert("abc", at: 0, in: text) }
+        assertThrowsWrongObjectType(try doc.change { try $0.removeBlock(at: 1, from: text) })
+        assertThrowsWrongObjectType(try doc.change { try $0.replaceBlock(at: 1, with: paragraph, in: text) })
+        XCTAssertEqual(try doc.snapshot.string(of: text), "abc")
     }
 
     func testUpdateBlock() throws {
         let doc = Document()
-        let text = try doc.putObject(obj: ObjId.ROOT, key: "text", ty: .Text)
-        try doc.splitBlock(obj: text, index: 0, block: paragraph)
-        try doc.spliceText(obj: text, start: 1, delete: 0, value: "Title")
+        let text = try doc.change { try $0.makeText("text") }.result
+        try doc.change { try $0.insertBlock(paragraph, at: 0, in: text) }
+        try doc.change { try $0.insert("Title", at: 1, in: text) }
         let heading: [String: AutomergeValue] = [
-            "type": .scalar(.String("heading")),
-            "parents": .array([]),
-            "attrs": .dict(["level": .scalar(.Int(1))]),
+            "type": .scalar(.string("heading")),
+            "parents": .list([]),
+            "attrs": .map(["level": .scalar(.int(1))]),
         ]
-        try doc.updateBlock(obj: text, index: 0, block: heading)
-        XCTAssertEqual(try doc.spans(obj: text), [.block(heading), .text("Title", marks: [:])])
+        try doc.change { try $0.replaceBlock(at: 0, with: heading, in: text) }
+        XCTAssertEqual(try doc.snapshot.spans(in: text), [.block(heading), .text("Title", marks: [:])])
     }
 
     func testSpansSplitTextWhereMarksChange() throws {
         let doc = Document()
-        let text = try doc.putObject(obj: ObjId.ROOT, key: "text", ty: .Text)
-        try doc.splitBlock(obj: text, index: 0, block: paragraph)
-        try doc.spliceText(obj: text, start: 1, delete: 0, value: "Hello world")
-        try doc.mark(obj: text, start: 4, end: 9, expand: .after, name: "bold", value: .Boolean(true))
+        let text = try doc.change { try $0.makeText("text") }.result
+        try doc.change { try $0.insertBlock(paragraph, at: 0, in: text) }
+        try doc.change { try $0.insert("Hello world", at: 1, in: text) }
+        try doc.change { try $0.mark(4..<9, "bold", .bool(true), expand: .after, in: text) }
         // Splitting inside the mark leaves it covering the text on both sides of the new marker.
-        try doc.splitBlock(obj: text, index: 6, block: paragraph)
+        try doc.change { try $0.insertBlock(paragraph, at: 6, in: text) }
 
-        XCTAssertEqual(try doc.spans(obj: text), [
+        XCTAssertEqual(try doc.snapshot.spans(in: text), [
             .block(paragraph),
             .text("Hel", marks: [:]),
-            .text("lo", marks: ["bold": .Boolean(true)]),
+            .text("lo", marks: ["bold": .bool(true)]),
             .block(paragraph),
-            .text(" wo", marks: ["bold": .Boolean(true)]),
+            .text(" wo", marks: ["bold": .bool(true)]),
             .text("rld", marks: [:]),
         ])
     }
 
     func testSpansAndBlockAtHeads() throws {
         let doc = Document()
-        let text = try doc.putObject(obj: ObjId.ROOT, key: "text", ty: .Text)
-        try doc.splitBlock(obj: text, index: 0, block: paragraph)
-        try doc.spliceText(obj: text, start: 1, delete: 0, value: "first")
-        let heads = doc.heads()
+        let text = try doc.change { try $0.makeText("text") }.result
+        try doc.change { try $0.insertBlock(paragraph, at: 0, in: text) }
+        try doc.change { try $0.insert("first", at: 1, in: text) }
+        let heads = doc.heads
 
-        let block = try doc.splitBlock(obj: text, index: 6)
-        try doc.put(obj: block, key: "type", value: .String("heading"))
-        try doc.joinBlock(obj: text, index: 0)
+        let block = try doc.change { try $0.insertBlock(at: 6, in: text) }.result
+        try doc.change { try $0.set("type", to: .string("heading"), in: block) }
+        try doc.change { try $0.removeBlock(at: 0, from: text) }
 
         XCTAssertEqual(
-            try doc.spans(obj: text),
-            [.text("first", marks: [:]), .block(["type": .scalar(.String("heading"))])]
+            try doc.snapshot.spans(in: text),
+            [.text("first", marks: [:]), .block(["type": .scalar(.string("heading"))])]
         )
-        XCTAssertEqual(try doc.spansAt(obj: text, heads: heads), [.block(paragraph), .text("first", marks: [:])])
-        XCTAssertNil(try doc.block(obj: text, index: 0))
-        XCTAssertEqual(try doc.blockAt(obj: text, index: 0, heads: heads), paragraph)
+        XCTAssertEqual(try doc.snapshot(at: heads).spans(in: text), [.block(paragraph), .text("first", marks: [:])])
+        XCTAssertNil(try doc.snapshot.block(at: 0, in: text))
+        XCTAssertEqual(try doc.snapshot(at: heads).block(at: 0, in: text), paragraph)
     }
 
     func testPositionsFollowTheTextEncoding() throws {
         let doc = Document(textEncoding: .utf16)
-        let text = try doc.putObject(obj: ObjId.ROOT, key: "text", ty: .Text)
-        try doc.spliceText(obj: text, start: 0, delete: 0, value: "🐻bbb")
+        let text = try doc.change { try $0.makeText("text") }.result
+        try doc.change { try $0.insert("🐻bbb", at: 0, in: text) }
         // In UTF-16 code units the bear is two positions, so "bbb" starts at 2.
-        try doc.splitBlock(obj: text, index: 2, block: paragraph)
+        try doc.change { try $0.insertBlock(paragraph, at: 2, in: text) }
         XCTAssertEqual(
-            try doc.spans(obj: text),
+            try doc.snapshot.spans(in: text),
             [.text("🐻", marks: [:]), .block(paragraph), .text("bbb", marks: [:])]
         )
-        XCTAssertEqual(try doc.block(obj: text, index: 2), paragraph)
-        try doc.joinBlock(obj: text, index: 2)
-        XCTAssertEqual(try doc.text(obj: text), "🐻bbb")
+        XCTAssertEqual(try doc.snapshot.block(at: 2, in: text), paragraph)
+        try doc.change { try $0.removeBlock(at: 2, from: text) }
+        XCTAssertEqual(try doc.snapshot.string(of: text), "🐻bbb")
     }
 
     func testConcurrentSplitAndJoinConverge() throws {
         let doc = Document()
-        let text = try doc.putObject(obj: ObjId.ROOT, key: "text", ty: .Text)
-        try doc.splitBlock(obj: text, index: 0, block: paragraph)
-        try doc.spliceText(obj: text, start: 1, delete: 0, value: "Hello")
-        try doc.splitBlock(obj: text, index: 6, block: paragraph)
-        try doc.spliceText(obj: text, start: 7, delete: 0, value: "world")
-        let fork = doc.fork()
+        let text = try doc.change { try $0.makeText("text") }.result
+        try doc.change { try $0.insertBlock(paragraph, at: 0, in: text) }
+        try doc.change { try $0.insert("Hello", at: 1, in: text) }
+        try doc.change { try $0.insertBlock(paragraph, at: 6, in: text) }
+        try doc.change { try $0.insert("world", at: 7, in: text) }
+        let fork = doc.snapshot.fork()
 
-        try doc.splitBlock(obj: text, index: 4, block: paragraph)
-        try fork.joinBlock(obj: text, index: 6)
-        try doc.merge(other: fork)
-        try fork.merge(other: doc)
+        try doc.change { try $0.insertBlock(paragraph, at: 4, in: text) }
+        try fork.change { try $0.removeBlock(at: 6, from: text) }
+        try doc.merge(fork.snapshot)
+        try fork.merge(doc.snapshot)
 
         let expected: [Span] = [
             .block(paragraph), .text("Hel", marks: [:]),
             .block(paragraph), .text("loworld", marks: [:]),
         ]
-        XCTAssertEqual(try doc.spans(obj: text), expected)
-        XCTAssertEqual(try fork.spans(obj: text), expected)
+        XCTAssertEqual(try doc.snapshot.spans(in: text), expected)
+        XCTAssertEqual(try fork.snapshot.spans(in: text), expected)
     }
 
     func testConcurrentUpdateBlockKeepsBothMarkers() throws {
-        // updateBlock replaces the marker, as in Automerge's JavaScript library, so two concurrent updates leave
+        // replaceBlock replaces the marker, as in Automerge's JavaScript library, so two concurrent updates leave
         // two markers. Writing to the block's map in place merges instead.
         let doc = Document()
-        let text = try doc.putObject(obj: ObjId.ROOT, key: "text", ty: .Text)
-        try doc.splitBlock(obj: text, index: 0, block: paragraph)
-        try doc.spliceText(obj: text, start: 1, delete: 0, value: "Title")
-        let fork = doc.fork()
+        let text = try doc.change { try $0.makeText("text") }.result
+        try doc.change { try $0.insertBlock(paragraph, at: 0, in: text) }
+        try doc.change { try $0.insert("Title", at: 1, in: text) }
+        let fork = doc.snapshot.fork()
 
-        try doc.updateBlock(obj: text, index: 0, block: blockValue("heading"))
-        try fork.updateBlock(obj: text, index: 0, block: blockValue("quote"))
-        try doc.merge(other: fork)
+        try doc.change { try $0.replaceBlock(at: 0, with: blockValue("heading"), in: text) }
+        try fork.change { try $0.replaceBlock(at: 0, with: blockValue("quote"), in: text) }
+        try doc.merge(fork.snapshot)
 
-        let spans = try doc.spans(obj: text)
+        let spans = try doc.snapshot.spans(in: text)
         XCTAssertEqual(spans.filter { if case .block = $0 { true } else { false } }.count, 2)
         XCTAssertEqual(spans.last, .text("Title", marks: [:]))
     }
 
     func testRemoteBlockArrivesAsAnObjectInsertPatch() throws {
         let doc = Document()
-        let text = try doc.putObject(obj: ObjId.ROOT, key: "text", ty: .Text)
-        try doc.spliceText(obj: text, start: 0, delete: 0, value: "ab")
-        let fork = doc.fork()
-        try fork.splitBlock(obj: text, index: 1, block: ["type": .scalar(.String("paragraph"))])
+        let text = try doc.change { try $0.makeText("text") }.result
+        try doc.change { try $0.insert("ab", at: 0, in: text) }
+        let fork = doc.snapshot.fork()
+        try fork.change { try $0.insertBlock(["type": .scalar(.string("paragraph"))], at: 1, in: text) }
 
-        let patches = try doc.mergeWithPatches(other: fork)
+        let patches = try doc.merge(fork.snapshot).patches()
         XCTAssertTrue(patches.contains {
-            if case let .Insert(_, index, values) = $0.action, index == 1, case .Object(_, .Map) = values.first {
+            if case let .insert(values, at: 1) = $0.action, case .map = values.first {
                 return true
             }
             return false
         })
-        XCTAssertEqual(try doc.spans(obj: text), try fork.spans(obj: text))
+        XCTAssertEqual(try doc.snapshot.spans(in: text), try fork.snapshot.spans(in: text))
     }
 }

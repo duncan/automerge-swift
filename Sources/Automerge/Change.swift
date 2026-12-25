@@ -4,14 +4,14 @@ import Foundation
 typealias FfiChange = AutomergeUniffi.Change
 
 /// A type that encapsulates a change, and any associated metadata, to an Automerge document.
-public struct Change: Equatable {
+public struct Change: Hashable, Sendable {
     /// The identity of the actor that made the change.
-    public let actorId: ActorId
+    public let actorID: ActorID
     /// The author stored in this change itself, which is `nil` for most changes.
     ///
     /// Automerge stores an author only in the first change each actor makes, and it covers all that actor's
-    /// changes. To find the author of any change, use ``Document/author(of:)``.
-    public let recordedAuthor: AuthorId?
+    /// changes. To find the author of any change, use ``Snapshot/author(of:)``.
+    public let recordedAuthor: AuthorID?
     /// An optional message associated with the change.
     public let message: String?
     /// The list of changes that this change depends upon.
@@ -29,16 +29,16 @@ public struct Change: Equatable {
     /// The bytes are those of a single change, as ``bytes`` provides.
     ///
     /// - Parameter bytes: The encoded bytes of one change.
-    /// - Throws: ``DecodeChangeError`` if the bytes aren't a valid change.
-    public init(bytes: Data) throws {
-        self.init(try wrappedErrors(unexpected: .decodeChange) {
+    /// - Throws: ``AutomergeError/invalidChanges(_:)`` if the bytes aren't a valid change.
+    public init(bytes: Data) throws(AutomergeError) {
+        self.init(try engine {
             try AutomergeUniffi.decodeChange(bytes: Array(bytes))
         })
     }
 
     init(_ ffi: FfiChange) {
-        actorId = ActorId(ffi: ffi.actorId)
-        recordedAuthor = ffi.author.map(AuthorId.init(ffi:))
+        actorID = ActorID(ffi: ffi.actorId)
+        recordedAuthor = ffi.author.map(AuthorID.init(ffi:))
         message = ffi.message
         deps = ffi.deps.map(ChangeHash.init(bytes:))
         timestamp = Date(timeIntervalSince1970: TimeInterval(ffi.timestamp))

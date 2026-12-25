@@ -4,23 +4,23 @@ import XCTest
 class LengthTestCase: XCTestCase {
     func testLength() {
         let doc = Document()
-        let list = try! doc.putObject(obj: ObjId.ROOT, key: "list", ty: .List)
-        try! doc.insert(obj: list, index: 0, value: .String("one"))
-        try! doc.insert(obj: list, index: 1, value: .String("two"))
+        let list = try! doc.change { try $0.makeList("list") }.result
+        try! doc.change { try $0.insert(.string("one"), at: 0, in: list) }
+        try! doc.change { try $0.insert(.string("two"), at: 1, in: list) }
 
-        XCTAssertEqual(doc.length(obj: list), 2)
+        XCTAssertEqual(try doc.snapshot.count(of: list), 2)
     }
 
     func testLengthAt() {
         let doc = Document()
-        let list = try! doc.putObject(obj: ObjId.ROOT, key: "list", ty: .List)
-        try! doc.insert(obj: list, index: 0, value: .String("one"))
-        try! doc.insert(obj: list, index: 1, value: .String("two"))
+        let list = try! doc.change { try $0.makeList("list") }.result
+        try! doc.change { try $0.insert(.string("one"), at: 0, in: list) }
+        try! doc.change { try $0.insert(.string("two"), at: 1, in: list) }
 
-        let heads = doc.heads()
+        let heads = doc.heads
 
-        try! doc.insert(obj: list, index: 2, value: .String("three"))
+        try! doc.change { try $0.insert(.string("three"), at: 2, in: list) }
 
-        XCTAssertEqual(doc.lengthAt(obj: list, heads: heads), 2)
+        XCTAssertEqual(try doc.snapshot(at: heads).count(of: list), 2)
     }
 }

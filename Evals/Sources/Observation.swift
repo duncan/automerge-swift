@@ -1,16 +1,12 @@
 import Automerge
 import Foundation
 
-// ObjId publishes the serialized ExId only in its debugDescription.
+// ObjectID publishes the serialized ExId only in its debugDescription.
 // Validate the v0 layout and fail closed if either representation changes.
 // See ExId::to_bytes in Automerge core's rust/automerge/src/exid.rs.
-extension ObjId {
+extension ObjectID {
     func portableID() throws -> String {
-        let description = debugDescription
-        guard description.hasPrefix("ObjId("), description.hasSuffix(")") else {
-            throw Invalid("Unknown Swift ObjId format")
-        }
-        let bytes = try Data(hex: String(description.dropFirst(6).dropLast()))
+        let bytes = try Data(hex: debugDescription)
         guard bytes.first == 0x10 else { throw Invalid("Unsupported object ID tag") }
         var rest = bytes.dropFirst()
         func unsigned() throws -> UInt64 {
@@ -36,27 +32,26 @@ extension ObjId {
 }
 
 struct Observation {
-    let doc: Document
+    let doc: Snapshot
     private var objects: [String: String] = [:]
     private var conflicts: [String: [String: JSON]] = [:]
     private var marks: [String: [JSON]] = [:]
     private var spans: [String: [JSON]] = [:]
 
-    init(_ doc: Document) { self.doc = doc }
+    init(_ doc: Snapshot) { self.doc = doc }
 
     mutating func inspect() throws -> JSON {
-        let state = try map(.ROOT, "", visible: true)
+        let state = try map(.root, "", visible: true)
         var graph: [String: [String]] = [:]
         var actors: [String: String] = [:]
-        for hash in doc.getHistory() {
-            let change = try required(doc.change(hash: hash), "Missing change")
-            graph[hash.debugDescription] = change.deps.map(\.debugDescription).sorted()
-            actors[hash.debugDescription] = change.actorId.description.lowercased()
+        for change in try doc.changes() {
+            graph[change.hash.description] = change.deps.map(\.description).sorted()
+            actors[change.hash.description] = change.actorID.description.lowercased()
         }
         return [
             "state": state, "objects": objects, "conflicts": conflicts,
             "marks": marks, "spans": spans, "graph": graph, "actors": actors,
-            "heads": doc.heads().map(\.debugDescription).sorted(),
+            "heads": doc.heads.hashes.map(\.description).sorted(),
         ]
     }
 
@@ -67,50 +62,48 @@ struct Observation {
         conflicts[ptr] = values
     }
 
-    private mutating func recordRichText(_ text: ObjId, at ptr: String) throws {
-        let found = try doc.marks(obj: text).map { mark -> JSON in
-            ["name": mark.name, "start": mark.start, "end": mark.end, "value": try mark.value.tagged()]
-        }
+    private mutating func recordRichText(_ text: TextID, at ptr: String) throws {
+        let found = try doc.marks(in: text).map { try $0.tagged() }
         if !found.isEmpty { marks[ptr] = found }
-        let parts = try doc.spans(obj: text).map { try $0.tagged() }
+        let parts = try doc.spans(in: text).map { try $0.tagged() }
         if !parts.isEmpty { spans[ptr] = parts }
     }
 
-    private mutating func map(_ obj: ObjId, _ path: String, visible: Bool) throws -> JSON {
+    private mutating func map(_ obj: MapID, _ path: String, visible: Bool) throws -> JSON {
         var result: JSON = [:]
-        for key in doc.keys(obj: obj) {
+        for key in try doc.keys(in: obj) {
             let name = key.replacingOccurrences(of: "~", with: "~0").replacingOccurrences(of: "/", with: "~1")
             let ptr = path + "/" + name
             guard result[key] == nil else { throw Invalid("Canonically equivalent map keys") }
             if visible {
-                try recordConflicts(doc.candidates(obj: obj, key: key), at: ptr)
+                try recordConflicts(doc.candidates(key, in: obj), at: ptr)
             }
-            result[key] = try pack(doc.read(obj, .Key(key)), ptr, visible: visible)
+            result[key] = try pack(required(doc[key, in: obj], "Missing property \(key)"), ptr, visible: visible)
         }
         return result
     }
 
     private mutating func pack(_ value: Value, _ path: String, visible: Bool) throws -> JSON {
         switch value {
-        case .Scalar(let scalar): return try scalar.tagged()
-        case .Object(let id, let kind):
-            if visible { objects[path] = try id.portableID() }
-            switch kind {
-            case .Text:
-                if visible { try recordRichText(id, at: path) }
-                return ["text": try doc.text(obj: id)]
-            case .Map: return ["map": try map(id, path, visible: visible)]
-            case .List:
-                var list: [JSON] = []
-                for i in 0..<doc.length(obj: id) {
-                    let ptr = path + "/" + String(i)
-                    if visible {
-                        try recordConflicts(doc.candidates(obj: id, index: i), at: ptr)
-                    }
-                    list.append(try pack(doc.read(id, .Index(i)), ptr, visible: visible))
-                }
-                return ["list": list]
+        case .scalar(let scalar): return try scalar.tagged()
+        case .text(let id):
+            if visible {
+                objects[path] = try id.portableID()
+                try recordRichText(id, at: path)
             }
+            return ["text": try doc.string(of: id)]
+        case .map(let id):
+            if visible { objects[path] = try id.portableID() }
+            return ["map": try map(id, path, visible: visible)]
+        case .list(let id):
+            if visible { objects[path] = try id.portableID() }
+            var list: [JSON] = []
+            for i in 0..<(try doc.count(of: id)) {
+                let ptr = path + "/" + String(i)
+                if visible { try recordConflicts(doc.candidates(at: i, in: id), at: ptr) }
+                list.append(try pack(required(doc[i, in: id], "Missing element \(i)"), ptr, visible: visible))
+            }
+            return ["list": list]
         }
     }
 }

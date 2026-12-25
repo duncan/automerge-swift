@@ -6,7 +6,8 @@ let package = Package(
     name: "Automerge",
     platforms: [.iOS(.v13), .macOS(.v10_15), .visionOS(.v1)],
     products: [
-        .library(name: "Automerge", targets: ["Automerge", "AutomergeUtilities"]),
+        .library(name: "Automerge", targets: ["Automerge"]),
+        .library(name: "AutomergeCodable", targets: ["AutomergeCodable"]),
     ],
     targets: [
         .target(
@@ -19,13 +20,15 @@ let package = Package(
             name: "Automerge",
             dependencies: ["AutomergeUniffi"]
         ),
-        .target(
-            name: "AutomergeUtilities",
-            dependencies: ["Automerge"]
-        ),
+        .target(name: "AutomergeCodable", dependencies: ["Automerge"]),
         .testTarget(
             name: "AutomergeTests",
-            dependencies: ["Automerge", "AutomergeUtilities"],
+            dependencies: ["Automerge"],
+            resources: [.copy("Fixtures")]
+        ),
+        .testTarget(
+            name: "AutomergeCodableTests",
+            dependencies: ["AutomergeCodable"],
             resources: [.copy("Fixtures")]
         ),
     ]

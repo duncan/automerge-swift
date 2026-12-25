@@ -2,7 +2,7 @@ import Automerge
 import Foundation
 import XCTest
 
-/// Asserts that `expression` throws a `DocError`.
+/// Asserts that `expression` throws a `AutomergeError`.
 private func assertThrowsDocError<T>(
     _ expression: @autoclosure () throws -> T,
     _ message: @autoclosure () -> String = "",
@@ -10,7 +10,7 @@ private func assertThrowsDocError<T>(
     line: UInt = #line
 ) {
     XCTAssertThrowsError(try expression(), message(), file: file, line: line) { error in
-        XCTAssertTrue(error is DocError, "expected DocError, got \(error)", file: file, line: line)
+        XCTAssertTrue(error is AutomergeError, "expected AutomergeError, got \(error)", file: file, line: line)
     }
 }
 
@@ -18,25 +18,22 @@ private func assertThrowsDocError<T>(
 /// around to small numbers, so an insert at 2^32 inserted at index 0. They must behave like any other
 /// index past the end.
 class LargeIndexTests: XCTestCase {
-    let indices: [UInt64] = [1 << 32, (1 << 32) + 1, UInt64(UInt32.max) + 3, .max]
+    let indices: [Int] = [1 << 32, (1 << 32) + 1, Int(UInt32.max) + 3, .max]
 
     /// A document with a three-element list and the text "hello".
     struct Fixture {
         let doc = Document()
-        let list: ObjId
-        let text: ObjId
+        let list: ListID
+        let text: TextID
 
         init() throws {
-            list = try doc.putObject(obj: .ROOT, key: "list", ty: .List)
-            for (index, value) in ["a", "b", "c"].enumerated() {
-                try doc.insert(obj: list, index: UInt64(index), value: .String(value))
-            }
-            text = try doc.putObject(obj: .ROOT, key: "text", ty: .Text)
-            try doc.spliceText(obj: text, start: 0, delete: 0, value: "hello")
+            (list, text) = try doc.change { edit in
+                try (edit.makeList("list", ["a", "b", "c"]), edit.makeText("text", "hello"))
+            }.result
         }
 
         func listValues() throws -> [Value] {
-            try doc.values(obj: list)
+            try doc.snapshot.values(in: list)
         }
     }
 
@@ -44,14 +41,14 @@ class LargeIndexTests: XCTestCase {
         for index in indices {
             let f = try Fixture()
             let before = try f.listValues()
-            assertThrowsDocError(try f.doc.insert(obj: f.list, index: index, value: .Int(1)), "index \(index)")
-            assertThrowsDocError(try f.doc.insertObject(obj: f.list, index: index, ty: .Map), "index \(index)")
-            assertThrowsDocError(try f.doc.put(obj: f.list, index: index, value: .Int(1)), "index \(index)")
-            assertThrowsDocError(try f.doc.putObject(obj: f.list, index: index, ty: .Map), "index \(index)")
-            assertThrowsDocError(try f.doc.delete(obj: f.list, index: index), "index \(index)")
-            assertThrowsDocError(try f.doc.increment(obj: f.list, index: index, by: 1), "index \(index)")
+            assertThrowsDocError(try f.doc.change { try $0.insert(.int(1), at: index, in: f.list) }, "index \(index)")
+            assertThrowsDocError(try f.doc.change { try $0.insertMap(at: index, in: f.list) }.result, "index \(index)")
+            assertThrowsDocError(try f.doc.change { try $0.set(index, to: .int(1), in: f.list) }, "index \(index)")
+            assertThrowsDocError(try f.doc.change { try $0.set(index, to: .map([:]), in: f.list) }, "index \(index)")
+            assertThrowsDocError(try f.doc.change { try $0.remove(at: index, from: f.list) }, "index \(index)")
+            assertThrowsDocError(try f.doc.change { try $0.increment(at: index, by: 1, in: f.list) }, "index \(index)")
             assertThrowsDocError(
-                try f.doc.splice(obj: f.list, start: index, delete: 0, values: [.Int(1)]),
+                try f.doc.change { try $0.replace(index..<index, with: [.int(1)], in: f.list) },
                 "index \(index)"
             )
             XCTAssertEqual(try f.listValues(), before, "index \(index)")
@@ -61,51 +58,53 @@ class LargeIndexTests: XCTestCase {
     func testReadingAListAtAHugeIndexFindsNothing() throws {
         for index in indices {
             let f = try Fixture()
-            let heads = f.doc.heads()
-            XCTAssertNil(try f.doc.get(obj: f.list, index: index), "index \(index)")
-            XCTAssertTrue(try f.doc.getAll(obj: f.list, index: index).isEmpty, "index \(index)")
-            XCTAssertNil(try f.doc.getAt(obj: f.list, index: index, heads: heads), "index \(index)")
-            XCTAssertTrue(try f.doc.getAllAt(obj: f.list, index: index, heads: heads).isEmpty, "index \(index)")
+            let heads = f.doc.heads
+            XCTAssertNil(try f.doc.snapshot[index, in: f.list], "index \(index)")
+            XCTAssertTrue(try Set(f.doc.snapshot.candidates(at: index, in: f.list).map(\.value)).isEmpty, "index \(index)")
+            XCTAssertNil(try f.doc.snapshot(at: heads)[index, in: f.list], "index \(index)")
+            XCTAssertTrue(try Set(f.doc.snapshot(at: heads).candidates(at: index, in: f.list).map(\.value)).isEmpty, "index \(index)")
         }
     }
 
     func testEditingTextAtAHugeIndexThrowsAndChangesNothing() throws {
         for index in indices {
             let f = try Fixture()
-            assertThrowsDocError(try f.doc.spliceText(obj: f.text, start: index, delete: 0, value: "x"), "index \(index)")
+            assertThrowsDocError(try f.doc.change { try $0.insert("x", at: index, in: f.text) }, "index \(index)")
             assertThrowsDocError(
-                try f.doc.mark(obj: f.text, start: 0, end: index, expand: .none, name: "bold", value: .Boolean(true)),
+                try f.doc.change { try $0.mark(0..<index, "bold", .bool(true), expand: .none, in: f.text) },
                 "index \(index)"
             )
-            XCTAssertEqual(try f.doc.text(obj: f.text), "hello", "index \(index)")
-            XCTAssertTrue(try f.doc.marks(obj: f.text).isEmpty, "index \(index)")
+            XCTAssertEqual(try f.doc.snapshot.string(of: f.text), "hello", "index \(index)")
+            XCTAssertTrue(try f.doc.snapshot.marks(in: f.text).isEmpty, "index \(index)")
         }
     }
 
     func testCursorAtAHugePositionIsAtTheEndOfTheText() throws {
         for index in indices {
             let f = try Fixture()
-            let cursor = try f.doc.cursor(obj: f.text, position: index)
-            XCTAssertEqual(try f.doc.position(obj: f.text, cursor: cursor), 5, "index \(index)")
-            try f.doc.spliceText(obj: f.text, start: 5, delete: 0, value: "!")
-            XCTAssertEqual(try f.doc.position(obj: f.text, cursor: cursor), 6, "index \(index)")
+            let cursor = try f.doc.snapshot.cursor(at: index, in: f.text)
+            XCTAssertEqual(try f.doc.snapshot.position(of: cursor, in: f.text), 5, "index \(index)")
+            try f.doc.change { try $0.insert("!", at: 5, in: f.text) }
+            XCTAssertEqual(try f.doc.snapshot.position(of: cursor, in: f.text), 6, "index \(index)")
         }
     }
 
-    func testDeletingAHugeCountDeletesToTheEnd() throws {
+    func testReplacingARangePastTheEndThrowsAndChangesNothing() throws {
         let f = try Fixture()
-        try f.doc.splice(obj: f.list, start: 1, delete: .max, values: [])
-        XCTAssertEqual(try f.listValues(), [.Scalar(.String("a"))])
-        try f.doc.spliceText(obj: f.text, start: 1, delete: .max)
-        XCTAssertEqual(try f.doc.text(obj: f.text), "h")
+        for end in [6, 1 << 32, Int.max] {
+            assertThrowsDocError(try f.doc.change { try $0.replace(1 ..< end, with: [], in: f.list) })
+            assertThrowsDocError(try f.doc.change { try $0.replace(1 ..< end, in: f.text) })
+        }
+        XCTAssertEqual(try f.listValues().count, 3)
+        XCTAssertEqual(try f.doc.snapshot.string(of: f.text), "hello")
     }
 
-    func testDeletingAHugeNegativeCountPastTheStartThrows() throws {
+    func testNegativePositionsThrow() throws {
         let f = try Fixture()
-        assertThrowsDocError(try f.doc.splice(obj: f.list, start: 2, delete: .min, values: []))
-        assertThrowsDocError(try f.doc.spliceText(obj: f.text, start: 3, delete: -.max))
+        assertThrowsDocError(try f.doc.change { try $0.replace(-1 ..< 0, with: [], in: f.list) })
+        assertThrowsDocError(try f.doc.change { try $0.replace(Int.min ..< 0, in: f.text) })
         XCTAssertEqual(try f.listValues().count, 3)
-        XCTAssertEqual(try f.doc.text(obj: f.text), "hello")
+        XCTAssertEqual(try f.doc.snapshot.string(of: f.text), "hello")
     }
 }
 
@@ -113,29 +112,27 @@ class MarkBoundsTests: XCTestCase {
     /// automerge's `mark` applied the start of a mark whose end was past the end of the text before
     /// returning the error, leaving a mark over the rest of the text.
     func testMarkThatEndsPastTheEndOfTheTextThrowsAndAppliesNothing() throws {
-        for end: UInt64 in [6, 10] {
+        for end in [6, 10] {
             let doc = Document()
-            let text = try doc.putObject(obj: .ROOT, key: "text", ty: .Text)
-            try doc.spliceText(obj: text, start: 0, delete: 0, value: "hello")
-            doc.commitWith(message: nil, timestamp: Date(timeIntervalSince1970: 0))
-            let heads = doc.heads()
+            let text = try doc.change { try $0.makeText("text") }.result
+            try doc.change { try $0.insert("hello", at: 0, in: text) }
+            let heads = doc.heads
 
             assertThrowsDocError(
-                try doc.mark(obj: text, start: 0, end: end, expand: .none, name: "bold", value: .Boolean(true)),
+                try doc.change { try $0.mark(0..<end, "bold", .bool(true), expand: .none, in: text) },
                 "end \(end)"
             )
-            doc.commitWith(message: nil, timestamp: Date(timeIntervalSince1970: 1))
-            XCTAssertTrue(try doc.marks(obj: text).isEmpty, "end \(end)")
-            XCTAssertEqual(doc.heads(), heads, "end \(end)")
+            XCTAssertTrue(try doc.snapshot.marks(in: text).isEmpty, "end \(end)")
+            XCTAssertEqual(doc.heads, heads, "end \(end)")
         }
     }
 
     func testMarkThatEndsExactlyAtTheEndOfTheTextApplies() throws {
         let doc = Document()
-        let text = try doc.putObject(obj: .ROOT, key: "text", ty: .Text)
-        try doc.spliceText(obj: text, start: 0, delete: 0, value: "hello")
-        try doc.mark(obj: text, start: 1, end: 5, expand: .none, name: "bold", value: .Boolean(true))
-        XCTAssertEqual(try doc.marks(obj: text), [Mark(start: 1, end: 5, name: "bold", value: .Boolean(true))])
+        let text = try doc.change { try $0.makeText("text") }.result
+        try doc.change { try $0.insert("hello", at: 0, in: text) }
+        try doc.change { try $0.mark(1..<5, "bold", .bool(true), expand: .none, in: text) }
+        XCTAssertEqual(try doc.snapshot.marks(in: text), [Mark(1..<5, name: "bold", value: .bool(true))])
     }
 }
 
@@ -144,26 +141,26 @@ class CursorAtHeadsTests: XCTestCase {
     /// position that was inside the text at `heads` became the end if the text had since shrunk.
     func testCursorAtEarlierHeadsPointsAtTheCharacterThatWasThereAfterTheTextShrinks() throws {
         let doc = Document()
-        let text = try doc.putObject(obj: .ROOT, key: "text", ty: .Text)
-        try doc.spliceText(obj: text, start: 0, delete: 0, value: "hello world")
-        let heads = doc.heads()
-        try doc.spliceText(obj: text, start: 0, delete: 6)
+        let text = try doc.change { try $0.makeText("text") }.result
+        try doc.change { try $0.insert("hello world", at: 0, in: text) }
+        let heads = doc.heads
+        try doc.change { try $0.replace(0..<6, in: text) }
 
         // "w" of "world".
-        let cursor = try doc.cursor(obj: text, position: 6, heads: heads)
-        XCTAssertEqual(try doc.position(obj: text, cursor: cursor, heads: heads), 6)
-        XCTAssertEqual(try doc.position(obj: text, cursor: cursor), 0)
+        let cursor = try doc.snapshot(at: heads).cursor(at: 6, in: text)
+        XCTAssertEqual(try doc.snapshot(at: heads).position(of: cursor, in: text), 6)
+        XCTAssertEqual(try doc.snapshot.position(of: cursor, in: text), 0)
     }
 
     /// A position past the end of the text at `heads`, but inside it now, is the end at `heads`.
     func testCursorAtEarlierHeadsPastTheEndOfTheTextThenIsAtTheEndAfterTheTextGrows() throws {
         let doc = Document()
-        let text = try doc.putObject(obj: .ROOT, key: "text", ty: .Text)
-        try doc.spliceText(obj: text, start: 0, delete: 0, value: "hello")
-        let heads = doc.heads()
-        try doc.spliceText(obj: text, start: 5, delete: 0, value: " world")
+        let text = try doc.change { try $0.makeText("text") }.result
+        try doc.change { try $0.insert("hello", at: 0, in: text) }
+        let heads = doc.heads
+        try doc.change { try $0.insert(" world", at: 5, in: text) }
 
-        let cursor = try doc.cursor(obj: text, position: 8, heads: heads)
-        XCTAssertEqual(try doc.position(obj: text, cursor: cursor, heads: heads), 5)
+        let cursor = try doc.snapshot(at: heads).cursor(at: 8, in: text)
+        XCTAssertEqual(try doc.snapshot(at: heads).position(of: cursor, in: text), 5)
     }
 }

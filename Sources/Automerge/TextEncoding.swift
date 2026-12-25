@@ -4,7 +4,7 @@ import Foundation
 /// An enumeration representing different types of text encoding.
 ///
 /// Text encodings determine how text is processed across Automerge APIs.
-public enum TextEncoding {
+public enum TextEncoding: Hashable, Sendable {
     /// Text encoding using Grapheme Cluster.
     /// Grapheme clusters represent user-perceived characters, which may consist of multiple Unicode scalars.
     /// For example:

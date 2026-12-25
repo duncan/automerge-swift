@@ -2,7 +2,7 @@
 import XCTest
 
 class ChangeInspectionTestCase: XCTestCase {
-    let alice = AuthorId(data: Data("alice".utf8))!
+    let alice = AuthorID(data: Data("alice".utf8))!
 
     /// Makes a change with a message and timestamp, and returns it.
     @discardableResult
@@ -13,9 +13,12 @@ class ChangeInspectionTestCase: XCTestCase {
         message: String? = nil,
         timestamp: Date = Date(timeIntervalSince1970: 1000)
     ) throws -> Change {
-        try doc.put(obj: ObjId.ROOT, key: key, value: .String(value))
-        doc.commitWith(message: message, timestamp: timestamp)
-        return try XCTUnwrap(doc.lastLocalChange())
+        try doc.change(message: message, at: timestamp) { try $0.set(key, to: .string(value)) }
+        return try XCTUnwrap(doc.snapshot.change(XCTUnwrap(doc.heads.hashes.first)))
+    }
+
+    private func metadata(_ hash: ChangeHash, in doc: Document) throws -> ChangeMetadata? {
+        try doc.snapshot.changes().first { $0.hash == hash }
     }
 
     // MARK: Change metadata
@@ -25,9 +28,9 @@ class ChangeInspectionTestCase: XCTestCase {
         let first = try makeChange(doc, value: "one", message: "first", timestamp: Date(timeIntervalSince1970: 1000))
         let second = try makeChange(doc, value: "two", message: nil, timestamp: Date(timeIntervalSince1970: 2000))
 
-        let firstMeta = try XCTUnwrap(doc.changeMetadata(hash: first.hash))
+        let firstMeta = try XCTUnwrap(metadata(first.hash, in: doc))
         XCTAssertEqual(firstMeta.hash, first.hash)
-        XCTAssertEqual(firstMeta.actorId, doc.actor)
+        XCTAssertEqual(firstMeta.actorID, doc.actor)
         XCTAssertNil(firstMeta.author)
         XCTAssertEqual(firstMeta.sequenceNumber, 1)
         XCTAssertEqual(firstMeta.message, "first")
@@ -36,7 +39,7 @@ class ChangeInspectionTestCase: XCTestCase {
         XCTAssertEqual(firstMeta.startOp, 1)
         XCTAssertEqual(firstMeta.maxOp, 1)
 
-        let secondMeta = try XCTUnwrap(doc.changeMetadata(hash: second.hash))
+        let secondMeta = try XCTUnwrap(metadata(second.hash, in: doc))
         XCTAssertEqual(secondMeta.sequenceNumber, 2)
         XCTAssertNil(secondMeta.message)
         XCTAssertEqual(secondMeta.timestamp, Date(timeIntervalSince1970: 2000))
@@ -47,10 +50,12 @@ class ChangeInspectionTestCase: XCTestCase {
 
     func testMetadataCoversEveryOperationInAChange() throws {
         let doc = Document()
-        try doc.put(obj: ObjId.ROOT, key: "a", value: .Int(1))
-        try doc.put(obj: ObjId.ROOT, key: "b", value: .Int(2))
-        try doc.put(obj: ObjId.ROOT, key: "c", value: .Int(3))
-        let meta = try XCTUnwrap(doc.changeMetadata().first)
+        try doc.change { edit in
+            try edit.set("a", to: .int(1))
+            try edit.set("b", to: .int(2))
+            try edit.set("c", to: .int(3))
+        }
+        let meta = try XCTUnwrap(doc.snapshot.changes().first)
         XCTAssertEqual(meta.startOp, 1)
         XCTAssertEqual(meta.maxOp, 3)
     }
@@ -59,7 +64,7 @@ class ChangeInspectionTestCase: XCTestCase {
         let doc = Document()
         let other = Document()
         let change = try makeChange(other)
-        XCTAssertNil(doc.changeMetadata(hash: change.hash))
+        try XCTAssertNil(metadata(change.hash, in: doc))
     }
 
     func testMetadataListsChangesInHistoryOrder() throws {
@@ -68,45 +73,39 @@ class ChangeInspectionTestCase: XCTestCase {
         try makeChange(doc, value: "two", message: "two")
         try makeChange(doc, value: "three", message: "three")
 
-        let metadata = doc.changeMetadata()
-        XCTAssertEqual(metadata.map(\.hash), doc.getHistory())
+        let metadata = try doc.snapshot.changes()
+        XCTAssertEqual(metadata.map(\.hash), try doc.snapshot.changes().map(\.hash))
         XCTAssertEqual(metadata.map(\.message), ["one", "two", "three"])
         XCTAssertEqual(metadata.map(\.sequenceNumber), [1, 2, 3])
     }
 
-    func testMetadataOfAnEmptyDocumentIsEmpty() {
-        XCTAssertEqual(Document().changeMetadata(), [])
-    }
-
-    func testMetadataIncludesAPendingChange() throws {
-        let doc = Document()
-        try doc.put(obj: ObjId.ROOT, key: "key", value: .String("value"))
-        XCTAssertEqual(doc.changeMetadata().count, 1, "Reading the metadata commits the pending change, as getHistory does")
+    func testMetadataOfAnEmptyDocumentIsEmpty() throws {
+        XCTAssertEqual(try Document().snapshot.changes(), [])
     }
 
     func testMetadataSinceHeadsLeavesOutEarlierChanges() throws {
         let doc = Document()
         try makeChange(doc, value: "one", message: "one")
-        let heads = doc.heads()
+        let heads = doc.heads
         try makeChange(doc, value: "two", message: "two")
         try makeChange(doc, value: "three", message: "three")
 
-        XCTAssertEqual(doc.changeMetadata(since: heads).map(\.message), ["two", "three"])
-        XCTAssertEqual(doc.changeMetadata(since: doc.heads()), [])
+        XCTAssertEqual(try doc.snapshot.changes(since: heads).map(\.message), ["two", "three"])
+        XCTAssertEqual(try doc.snapshot.changes(since: doc.heads), [])
     }
 
     func testMetadataIncludesChangesFromOtherPeers() throws {
         let doc = Document()
         try makeChange(doc, key: "a", message: "mine")
-        let heads = doc.heads()
+        let heads = doc.heads
 
-        let peer = doc.fork()
+        let peer = doc.snapshot.fork()
         try makeChange(peer, key: "b", message: "theirs")
-        try doc.merge(other: peer)
+        try doc.merge(peer.snapshot)
 
-        let added = doc.changeMetadata(since: heads)
+        let added = try doc.snapshot.changes(since: heads)
         XCTAssertEqual(added.map(\.message), ["theirs"])
-        XCTAssertEqual(added.first?.actorId, peer.actor)
+        XCTAssertEqual(added.first?.actorID, peer.actor)
     }
 
     func testMetadataHasTheAuthorOfEveryChange() throws {
@@ -116,8 +115,8 @@ class ChangeInspectionTestCase: XCTestCase {
 
         XCTAssertEqual(first.recordedAuthor, alice)
         XCTAssertNil(second.recordedAuthor)
-        XCTAssertEqual(doc.changeMetadata().map(\.author), [alice, alice])
-        XCTAssertEqual(doc.changeMetadata(hash: second.hash)?.author, alice)
+        XCTAssertEqual(try doc.snapshot.changes().map(\.author), [alice, alice])
+        try XCTAssertEqual(metadata(second.hash, in: doc)?.author, alice)
     }
 
     func testMetadataSurvivesSavingAndLoading() throws {
@@ -125,57 +124,29 @@ class ChangeInspectionTestCase: XCTestCase {
         try makeChange(doc, value: "one", message: "one")
         try makeChange(doc, value: "two", message: "two")
 
-        let loaded = try Document(doc.save())
-        XCTAssertEqual(loaded.changeMetadata(), doc.changeMetadata())
+        let loaded = try Document(doc.snapshot.save())
+        XCTAssertEqual(try loaded.snapshot.changes(), try doc.snapshot.changes())
     }
 
-    // MARK: Last local change
+    // MARK: Applying one change
 
-    func testANewDocumentHasNoLastLocalChange() {
-        XCTAssertNil(Document().lastLocalChange())
-    }
-
-    func testTheLastLocalChangeIsTheMostRecentOne() throws {
-        let doc = Document()
-        try makeChange(doc, value: "one", message: "one")
-        try doc.put(obj: ObjId.ROOT, key: "key", value: .String("two"))
-
-        let last = try XCTUnwrap(doc.lastLocalChange())
-        XCTAssertEqual(doc.heads(), [last.hash], "A pending change is committed and returned")
-        XCTAssertEqual(last.actorId, doc.actor)
-        XCTAssertEqual(doc.changeMetadata(hash: last.hash)?.sequenceNumber, 2)
-    }
-
-    func testTheLastLocalChangeIgnoresChangesFromOtherPeers() throws {
-        let doc = Document()
-        let mine = try makeChange(doc, key: "a")
-
-        let peer = doc.fork()
-        let theirs = try makeChange(peer, key: "b")
-        try doc.merge(other: peer)
-
-        XCTAssertEqual(doc.heads(), [theirs.hash])
-        XCTAssertEqual(doc.lastLocalChange(), mine)
-    }
-
-    func testTheLastLocalChangeCanBeAppliedToAnotherDocument() throws {
+    func testAChangeCanBeAppliedToAnotherDocument() throws {
         let doc = Document()
         let change = try makeChange(doc)
 
         let other = Document()
-        try other.applyEncodedChanges(encoded: change.bytes)
-        XCTAssertEqual(other.heads(), doc.heads())
-        XCTAssertNil(other.lastLocalChange(), "The other document didn't make the change")
+        try other.apply(change.bytes)
+        XCTAssertEqual(other.heads, doc.heads)
     }
 
     // MARK: Missing dependencies
 
     func testACompleteDocumentHasNoMissingDependencies() throws {
         let doc = Document()
-        XCTAssertEqual(doc.missingDependencies(), [])
+        XCTAssertEqual(doc.missingChanges(), [])
         try makeChange(doc)
-        XCTAssertEqual(doc.missingDependencies(), [])
-        XCTAssertEqual(doc.missingDependencies(heads: doc.heads()), [])
+        XCTAssertEqual(doc.missingChanges(), [])
+        XCTAssertEqual(doc.missingChanges(for: doc.heads), [])
     }
 
     func testAChangeReceivedBeforeItsDependencyIsMissingIt() throws {
@@ -184,24 +155,24 @@ class ChangeInspectionTestCase: XCTestCase {
         let second = try makeChange(doc, value: "two")
 
         let other = Document()
-        try other.applyEncodedChanges(encoded: second.bytes)
-        XCTAssertEqual(other.heads(), [], "The change waits for the one it depends upon")
-        XCTAssertEqual(other.missingDependencies(), [first.hash])
+        try other.apply(second.bytes)
+        XCTAssertEqual(other.heads, Heads([]), "The change waits for the one it depends upon")
+        XCTAssertEqual(other.missingChanges(), [first.hash])
 
-        try other.applyEncodedChanges(encoded: first.bytes)
-        XCTAssertEqual(other.missingDependencies(), [])
-        XCTAssertEqual(other.heads(), doc.heads())
+        try other.apply(first.bytes)
+        XCTAssertEqual(other.missingChanges(), [])
+        XCTAssertEqual(other.heads, doc.heads)
     }
 
     func testHeadsTheDocumentDoesntHaveAreMissing() throws {
         let doc = Document()
         try makeChange(doc, key: "a")
-        let peer = doc.fork()
+        let peer = doc.snapshot.fork()
         let theirs = try makeChange(peer, key: "b")
 
-        XCTAssertEqual(doc.missingDependencies(heads: peer.heads()), [theirs.hash])
-        try doc.merge(other: peer)
-        XCTAssertEqual(doc.missingDependencies(heads: peer.heads()), [])
+        XCTAssertEqual(doc.missingChanges(for: peer.heads), [theirs.hash])
+        try doc.merge(peer.snapshot)
+        XCTAssertEqual(doc.missingChanges(for: peer.heads), [])
     }
 
     // MARK: Decoding a change
@@ -213,25 +184,25 @@ class ChangeInspectionTestCase: XCTestCase {
         let decoded = try Change(bytes: change.bytes)
         XCTAssertEqual(decoded, change)
         XCTAssertEqual(decoded.message, "hello")
-        XCTAssertEqual(decoded.actorId, doc.actor)
+        XCTAssertEqual(decoded.actorID, doc.actor)
         XCTAssertEqual(decoded.recordedAuthor, alice)
     }
 
     func testDecodingInvalidBytesThrows() {
         XCTAssertThrowsError(try Change(bytes: Data([1, 2, 3]))) { error in
-            XCTAssertTrue(error is DecodeChangeError, "\(error)")
-            XCTAssertNotNil((error as? DecodeChangeError)?.errorDescription)
+            XCTAssertTrue(error is AutomergeError, "\(error)")
+            XCTAssertNotNil((error as? AutomergeError)?.errorDescription)
         }
         XCTAssertThrowsError(try Change(bytes: Data())) { error in
-            XCTAssertTrue(error is DecodeChangeError, "\(error)")
+            XCTAssertTrue(error is AutomergeError, "\(error)")
         }
     }
 
     func testDecodingASavedDocumentThrows() throws {
         let doc = Document()
         try makeChange(doc)
-        XCTAssertThrowsError(try Change(bytes: doc.save())) { error in
-            XCTAssertTrue(error is DecodeChangeError, "\(error)")
+        XCTAssertThrowsError(try Change(bytes: doc.snapshot.save())) { error in
+            XCTAssertTrue(error is AutomergeError, "\(error)")
         }
     }
 }

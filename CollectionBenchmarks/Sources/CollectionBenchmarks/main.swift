@@ -65,13 +65,13 @@ benchmark.addSimple(
     input: [String].self
 ) { input in
     let doc = Automerge.Document()
-    let text = try! doc.putObject(obj: ObjId.ROOT, key: "text", ty: .Text)
+    let text = try! doc.change { try $0.makeText("text") }.result
 
-    var stringLength = doc.length(obj: text)
+    var edit = doc.begin()
     for strChar in input {
-        try! doc.spliceText(obj: text, start: stringLength, delete: 0, value: strChar)
-        stringLength = doc.length(obj: text)
+        try! edit.insert(strChar, at: edit.count(of: text), in: text)
     }
+    edit.commit()
     // precondition(stringLength == input.count) // NOT VALID - difference in UTF-8 codepoints and how strings represent
     // lengths
     blackHole(doc)
@@ -99,14 +99,14 @@ benchmark.addSimple(
     input: [String].self
 ) { input in
     let doc = Automerge.Document()
-    let text = try! doc.putObject(obj: ObjId.ROOT, key: "text", ty: .Text)
+    let text = try! doc.change { try $0.makeText("text") }.result
 
-    var stringLength = doc.length(obj: text)
+    var edit = doc.begin()
     for strChar in input {
-        try! doc.spliceText(obj: text, start: stringLength, delete: 0, value: strChar)
-        stringLength = doc.length(obj: text)
+        try! edit.insert(strChar, at: edit.count(of: text), in: text)
     }
-    let resultingString = try! doc.text(obj: text)
+    edit.commit()
+    let resultingString = try! doc.snapshot.string(of: text)
     // precondition(stringLength == input.count) // NOT VALID - difference in UTF-8 codepoints and how strings represent
     // lengths
     blackHole(resultingString)
@@ -136,12 +136,13 @@ benchmark.addSimple(
     input: [Int].self
 ) { integerInput in
     let doc = Automerge.Document()
-    let numList = try! doc.putObject(obj: ObjId.ROOT, key: "numberlist", ty: .List)
+    let numList = try! doc.change { try $0.makeList("numberlist") }.result
 
+    var edit = doc.begin()
     for intValue in integerInput {
-        let listLength = doc.length(obj: numList)
-        try! doc.insert(obj: numList, index: listLength, value: .Int(Int64(exactly: intValue)!))
+        try! edit.append(.scalar(.int(Int64(intValue))), to: numList)
     }
+    edit.commit()
     // precondition(stringLength == input.count) // NOT VALID - difference in UTF-8 codepoints and how strings represent
     // lengths
     blackHole(doc)
@@ -168,11 +169,13 @@ benchmark.addSimple(
     input: [Int].self
 ) { integerInput in
     let doc = Automerge.Document()
-    let numberMap = try! doc.putObject(obj: ObjId.ROOT, key: "numbermap", ty: .Map)
+    let numberMap = try! doc.change { try $0.makeMap("numbermap") }.result
 
+    var edit = doc.begin()
     for intValue in integerInput {
-        try! doc.put(obj: numberMap, key: String(intValue), value: .Int(Int64(exactly: intValue)!))
+        try! edit.set(String(intValue), to: .scalar(.int(Int64(intValue))), in: numberMap)
     }
+    edit.commit()
     // precondition(stringLength == input.count) // NOT VALID - difference in UTF-8 codepoints and how strings represent
     // lengths
     blackHole(doc)

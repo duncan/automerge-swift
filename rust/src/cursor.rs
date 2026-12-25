@@ -2,11 +2,6 @@ use automerge as am;
 
 pub struct Cursor(Vec<u8>);
 
-pub enum Position {
-    Cursor { position: Cursor },
-    Index { position: u64 },
-}
-
 /// Where a cursor goes when the element it refers to is deleted. Mirrors `automerge::MoveCursor`.
 pub enum MoveCursor {
     Before,

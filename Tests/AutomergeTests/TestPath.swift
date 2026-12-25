@@ -4,21 +4,13 @@ import XCTest
 class PathTestCase: XCTestCase {
     func testPath() {
         let doc = Document()
-        let list = try! doc.putObject(obj: ObjId.ROOT, key: "list", ty: .List)
-        let nestedMap = try! doc.insertObject(obj: list, index: 0, ty: .Map)
-        let path = try! doc.path(obj: nestedMap)
+        let list = try! doc.change { try $0.makeList("list") }.result
+        let nestedMap = try! doc.change { try $0.insertMap(at: 0, in: list) }.result
+        let path = try! doc.snapshot.path(to: nestedMap)
         XCTAssertEqual(
-            path,
-            [
-                PathElement(
-                    obj: ObjId.ROOT,
-                    prop: .Key("list")
-                ),
-                PathElement(
-                    obj: list,
-                    prop: .Index(0)
-                ),
-            ]
+            path.map(\.prop),
+            [.key("list"), .index(0)]
         )
+        XCTAssertEqual(path.map(\.object), [AnyObjectID(MapID.root), AnyObjectID(list)])
     }
 }

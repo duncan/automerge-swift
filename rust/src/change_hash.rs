@@ -1,5 +1,6 @@
 use automerge as am;
 
+#[derive(Clone)]
 pub struct ChangeHash(Vec<u8>);
 
 impl From<ChangeHash> for am::ChangeHash {

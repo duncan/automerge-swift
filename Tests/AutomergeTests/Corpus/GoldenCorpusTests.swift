@@ -26,12 +26,12 @@ struct GoldenCorpusTests {
         let golden = Self.sourceDirectory.appendingPathComponent("golden")
         for recipe in GoldenRecipe.all {
             let doc = try recipe.build()
-            try doc.save().write(to: golden.appendingPathComponent("\(recipe.name).automerge"))
-            try Data(CorpusDump.json(for: doc).rendered.utf8)
+            try doc.snapshot.save().write(to: golden.appendingPathComponent("\(recipe.name).automerge"))
+            try Data(CorpusDump.json(for: doc.snapshot).rendered.utf8)
                 .write(to: golden.appendingPathComponent("\(recipe.name).json"))
         }
         let exemplar = try Document(Corpus.data("interop/exemplar"))
-        try Data(CorpusDump.json(for: exemplar).rendered.utf8)
+        try Data(CorpusDump.json(for: exemplar.snapshot).rendered.utf8)
             .write(to: Self.sourceDirectory.appendingPathComponent("interop/exemplar.json"))
     }
 
@@ -45,44 +45,44 @@ struct GoldenCorpusTests {
           arguments: GoldenRecipe.all)
     func checkedInDocumentLoads(recipe: GoldenRecipe) throws {
         let doc = try Document(Corpus.data("golden/\(recipe.name).automerge"))
-        #expect(try CorpusDump.json(for: doc).rendered == Self.expectedJSON(recipe))
+        #expect(try CorpusDump.json(for: doc.snapshot).rendered == Self.expectedJSON(recipe))
     }
 
     @Test("Checked-in documents load the same when applied as changes", .disabled(if: updating),
           arguments: GoldenRecipe.all)
     func checkedInDocumentApplies(recipe: GoldenRecipe) throws {
         let doc = Document()
-        try doc.applyEncodedChanges(encoded: Corpus.data("golden/\(recipe.name).automerge"))
-        #expect(try CorpusDump.json(for: doc).rendered == Self.expectedJSON(recipe))
+        try doc.apply(Corpus.data("golden/\(recipe.name).automerge"))
+        #expect(try CorpusDump.json(for: doc.snapshot).rendered == Self.expectedJSON(recipe))
     }
 
     @Test("Checked-in documents save back to the same bytes", .disabled(if: updating),
           arguments: GoldenRecipe.all)
     func checkedInDocumentRoundTrips(recipe: GoldenRecipe) throws {
         let bytes = try Corpus.data("golden/\(recipe.name).automerge")
-        #expect(try Document(bytes).save() == bytes)
+        #expect(try Document(bytes).snapshot.save() == bytes)
     }
 
     @Test("Recipes build the checked-in documents", .disabled(if: updating), arguments: GoldenRecipe.all)
     func recipeBuildsCheckedInDocument(recipe: GoldenRecipe) throws {
         let doc = try recipe.build()
         // Compare the contents first: a difference there is easier to read than one in the bytes.
-        #expect(try CorpusDump.json(for: doc).rendered == Self.expectedJSON(recipe))
-        #expect(try doc.save() == Corpus.data("golden/\(recipe.name).automerge"))
+        #expect(try CorpusDump.json(for: doc.snapshot).rendered == Self.expectedJSON(recipe))
+        #expect(try doc.snapshot.save() == Corpus.data("golden/\(recipe.name).automerge"))
     }
 
     @Test("The interop exemplar loads to the expected contents", .disabled(if: updating))
     func exemplarLoads() throws {
         let doc = try Document(Corpus.data("interop/exemplar"))
         let expected = try String(decoding: Corpus.data("interop/exemplar.json"), as: UTF8.self)
-        #expect(try CorpusDump.json(for: doc).rendered == expected)
+        #expect(try CorpusDump.json(for: doc.snapshot).rendered == expected)
     }
 
     @Test("The interop exemplar matches `automerge export` from the Rust CLI")
     func exemplarMatchesRustExport() throws {
         let doc = try Document(Corpus.data("interop/exemplar"))
         let expected = try String(decoding: Corpus.data("interop/exemplar.export.json"), as: UTF8.self)
-        #expect(try CorpusDump.exportJSON(for: doc).rendered == expected)
+        #expect(try CorpusDump.exportJSON(for: doc.snapshot).rendered == expected)
     }
 
     private static func expectedJSON(_ recipe: GoldenRecipe) throws -> String {

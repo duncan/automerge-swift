@@ -1,12 +1,9 @@
 import Automerge
 import Foundation
 import XCTest
-#if canImport(Combine)
-import Combine
-#endif
 
-// Document and SyncState are marked @unchecked Sendable and serialize access internally. These tests
-// use them from many threads at once and check that no update is lost. Running them under
+// Snapshot and SyncState are Sendable, so many threads can use one at once. A Document isn't: each thread
+// edits its own. These tests check that no update is lost. Running them under
 // ThreadSanitizer (`swift test --sanitize=thread`) also checks the Swift side for data races.
 private let threadCount = 8
 private let iterationsPerThread = 200
@@ -38,126 +35,82 @@ class ConcurrencyTests: XCTestCase {
 
     func testMergingADocumentWithItselfChangesNothing() throws {
         let doc = Document()
-        try doc.put(obj: ObjId.ROOT, key: "title", value: .String("Hello"))
-        let heads = doc.heads()
-
-        try performConcurrently(iterations: 1, timeout: 5) { _ in
-            do {
-                try doc.merge(other: doc)
-                XCTAssertEqual(try doc.mergeWithPatches(other: doc), [])
-            } catch {
-                XCTFail("\(error)")
-            }
-        }
-
-        XCTAssertEqual(doc.heads(), heads)
+        try doc.change { try $0.set("title", to: "Hello") }
+        let heads = doc.heads
+        XCTAssertTrue(try doc.merge(doc.snapshot).isEmpty)
+        XCTAssertEqual(try doc.merge(doc.snapshot).patches(), [])
+        XCTAssertEqual(doc.heads, heads)
     }
 
-    func testMergingADocumentWithItselfCommitsOpenEdits() throws {
-        for merge in [{ try $0.merge(other: $0) }, { _ = try $0.mergeWithPatches(other: $0) }] as [(Document) throws -> Void] {
-            let doc = Document()
-            try doc.put(obj: ObjId.ROOT, key: "title", value: .String("Hello"))
-
-            try merge(doc)
-
-            XCTAssertEqual(doc.rollback(), 0)
-            XCTAssertEqual(try doc.get(obj: ObjId.ROOT, key: "title"), .Scalar(.String("Hello")))
-        }
-    }
-
-    func testMergingInOppositeDirectionsFinishes() throws {
-        let one = Document()
-        let two = one.fork()
-
-        try performConcurrently(iterations: 2, timeout: 10) { thread in
-            let (doc, other) = thread == 0 ? (one, two) : (two, one)
-            do {
-                for i in 0 ..< iterationsPerThread {
-                    try doc.put(obj: ObjId.ROOT, key: "\(thread)", value: .Int(Int64(i)))
-                    try doc.merge(other: other)
-                    _ = try doc.mergeWithPatches(other: other)
-                }
-            } catch {
-                XCTFail("\(error)")
-            }
-        }
-
-        try one.merge(other: two)
-        try two.merge(other: one)
-        XCTAssertEqual(one.heads(), two.heads())
-    }
-
-    func testConcurrentMutationsAreNotLost() throws {
+    func testEditsMadeOnManyThreadsAreNotLost() throws {
         let doc = Document()
-        try doc.put(obj: ObjId.ROOT, key: "count", value: .Counter(0))
-        let list = try doc.putObject(obj: ObjId.ROOT, key: "list", ty: .List)
-        let text = try doc.putObject(obj: ObjId.ROOT, key: "text", ty: .Text)
-        let peer = doc.fork()
+        let (list, text) = try doc.change { edit in
+            try edit.set("count", to: .counter(0))
+            return try (edit.makeList("list"), edit.makeText("text"))
+        }.result
+        let start = doc.snapshot
 
-        let errors = ErrorCollector()
+        let errors = Collector<any Error>()
+        let finished = Collector<Snapshot>()
         try performConcurrently { thread in
-            for i in 0 ..< iterationsPerThread {
-                do {
-                    try doc.increment(obj: ObjId.ROOT, key: "count", by: 1)
-                    try doc.insert(obj: list, index: 0, value: .Int(Int64(thread * iterationsPerThread + i)))
-                    try doc.spliceText(obj: text, start: 0, delete: 0, value: "x")
-                    _ = try doc.get(obj: ObjId.ROOT, key: "count")
-                    _ = doc.length(obj: list)
-                    _ = try doc.text(obj: text)
-                    if i % 50 == 0 {
-                        _ = doc.save()
-                        _ = doc.generateSyncMessage(state: SyncState())
-                        try peer.merge(other: doc)
+            do {
+                let own = start.fork()
+                for i in 0 ..< iterationsPerThread {
+                    try own.change { edit in
+                        try edit.increment("count")
+                        try edit.insert(.scalar(.int(Int64(thread * iterationsPerThread + i))), at: 0, in: list)
+                        try edit.insert("x", at: 0, in: text)
                     }
-                } catch {
-                    errors.append(error)
+                    guard try own.snapshot.count(of: list) == i + 1 else { return }
+                    if i % 50 == 0 {
+                        // Every thread reads and saves the one snapshot.
+                        _ = start.save()
+                        _ = try start.string(of: text)
+                        try start.fork().merge(own.snapshot)
+                    }
                 }
+                finished.append(own.snapshot)
+            } catch {
+                errors.append(error)
             }
         }
 
         XCTAssertEqual(errors.all.count, 0, "\(errors.all)")
+        XCTAssertEqual(finished.all.count, threadCount)
+        for snapshot in finished.all { try doc.merge(snapshot) }
         let total = threadCount * iterationsPerThread
-        XCTAssertEqual(try doc.get(obj: ObjId.ROOT, key: "count"), .Scalar(.Counter(Int64(total))))
-        XCTAssertEqual(doc.length(obj: list), UInt64(total))
-        XCTAssertEqual(try doc.text(obj: text), String(repeating: "x", count: total))
+        XCTAssertEqual(try doc.snapshot["count"], .scalar(.counter(Int64(total))))
+        XCTAssertEqual(try doc.snapshot.string(of: text), String(repeating: "x", count: total))
+        XCTAssertEqual(try start.count(of: list), 0, "The snapshot the threads shared hasn't changed")
 
         // Every inserted value is present exactly once.
-        let values = try (0 ..< UInt64(total)).map { index -> Int64 in
-            guard case let .Scalar(.Int(value)) = try XCTUnwrap(doc.get(obj: list, index: index)) else {
-                XCTFail("unexpected value at index \(index)")
-                return -1
-            }
-            return value
-        }
-        XCTAssertEqual(Set(values), Set(0 ..< Int64(total)))
+        let values = try doc.snapshot.values(in: list)
+        XCTAssertEqual(values.count, total)
+        XCTAssertEqual(Set(values), Set((0 ..< Int64(total)).map { .scalar(.int($0)) }))
 
-        // The saved document round-trips with everything in it.
-        let reloaded = try Document(doc.save())
-        XCTAssertEqual(reloaded.heads(), doc.heads())
-        XCTAssertEqual(reloaded.length(obj: list), UInt64(total))
-
-        // The peer that was merged into from the worker threads ends up with the same document.
-        try peer.merge(other: doc)
-        XCTAssertEqual(peer.heads(), doc.heads())
-        XCTAssertEqual(try peer.get(obj: ObjId.ROOT, key: "count"), .Scalar(.Counter(Int64(total))))
-        XCTAssertEqual(peer.length(obj: list), UInt64(total))
-        let peerValues = try (0 ..< UInt64(total)).map { try peer.get(obj: list, index: $0) }
-        let docValues = try (0 ..< UInt64(total)).map { try doc.get(obj: list, index: $0) }
-        XCTAssertEqual(peerValues, docValues)
-        XCTAssertEqual(try peer.text(obj: text), try doc.text(obj: text))
+        // The saved document, and one that merges it, have everything in them.
+        let reloaded = try Document(doc.snapshot.save())
+        XCTAssertEqual(reloaded.heads, doc.heads)
+        XCTAssertEqual(try reloaded.snapshot.values(in: list), values)
+        let peer = start.fork()
+        try peer.merge(doc.snapshot)
+        XCTAssertEqual(peer.heads, doc.heads)
+        XCTAssertEqual(try peer.snapshot.values(in: list), values)
     }
 
     func testConcurrentUseOfSharedSyncState() throws {
-        let doc1 = Document()
+        let doc = Document()
         for i in 0 ..< 100 {
-            try doc1.put(obj: ObjId.ROOT, key: "key\(i)", value: .Int(Int64(i)))
+            try doc.change { try $0.set("key\(i)", to: .int(Int64(i))) }
         }
+        let start = doc.snapshot
         let sharedState = SyncState()
 
         try performConcurrently { _ in
+            let own = start.fork()
             for _ in 0 ..< 50 {
-                if let message = doc1.generateSyncMessage(state: sharedState) {
-                    try? Document().receiveSyncMessage(state: SyncState(), message: message)
+                if let message = own.syncMessage(for: sharedState) {
+                    _ = try? Document().receiveSyncMessage(message, from: SyncState())
                 }
                 _ = sharedState.encode()
                 _ = sharedState.theirHeads
@@ -167,72 +120,24 @@ class ConcurrencyTests: XCTestCase {
         // The shared state is still usable for a real sync afterwards.
         sharedState.reset()
         let doc2 = Document()
-        sync(doc1, sharedState, doc2, SyncState())
-        XCTAssertEqual(doc2.keys(obj: ObjId.ROOT).count, 100)
-    }
-
-    #if canImport(Combine)
-    func testConcurrentMutationsWithObserversDoNotDeadlock() throws {
-        let doc = Document()
-        try doc.put(obj: ObjId.ROOT, key: "count", value: .Counter(0))
-
-        let willChangeCount = CallCounter()
-        let didChangeCount = CallCounter()
-        let willChange = doc.objectWillChange.sink {
-            // Read from the document inside the notification, as SwiftUI views do.
-            _ = doc.heads()
-            willChangeCount.increment()
-        }
-        let didChange = doc.objectDidChange.sink {
-            _ = try? doc.get(obj: ObjId.ROOT, key: "count")
-            didChangeCount.increment()
-        }
-
-        try performConcurrently { _ in
-            for _ in 0 ..< iterationsPerThread {
-                try? doc.increment(obj: ObjId.ROOT, key: "count", by: 1)
-            }
-        }
-
-        let total = threadCount * iterationsPerThread
-        XCTAssertEqual(try doc.get(obj: ObjId.ROOT, key: "count"), .Scalar(.Counter(Int64(total))))
-        XCTAssertEqual(willChangeCount.value, total)
-        XCTAssertEqual(didChangeCount.value, total)
-        withExtendedLifetime((willChange, didChange)) {}
-    }
-    #endif
-}
-
-private final class ErrorCollector: @unchecked Sendable {
-    private let lock = NSLock()
-    private var errors: [Error] = []
-
-    func append(_ error: Error) {
-        lock.lock()
-        defer { lock.unlock() }
-        errors.append(error)
-    }
-
-    var all: [Error] {
-        lock.lock()
-        defer { lock.unlock() }
-        return errors
+        sync(doc, sharedState, doc2, SyncState())
+        XCTAssertEqual(try doc2.snapshot.keys().count, 100)
     }
 }
 
-private final class CallCounter: @unchecked Sendable {
+private final class Collector<Value>: @unchecked Sendable {
     private let lock = NSLock()
-    private var count = 0
+    private var values: [Value] = []
 
-    func increment() {
+    func append(_ value: Value) {
         lock.lock()
         defer { lock.unlock() }
-        count += 1
+        values.append(value)
     }
 
-    var value: Int {
+    var all: [Value] {
         lock.lock()
         defer { lock.unlock() }
-        return count
+        return values
     }
 }

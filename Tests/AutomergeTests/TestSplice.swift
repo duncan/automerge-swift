@@ -4,18 +4,18 @@ import XCTest
 class SpliceTestCase: XCTestCase {
     func testSplice() {
         let doc = Document()
-        let list = try! doc.putObject(obj: ObjId.ROOT, key: "list", ty: .List)
-        try! doc.insert(obj: list, index: 0, value: .Uint(1))
-        try! doc.insert(obj: list, index: 1, value: .Uint(2))
-        try! doc.insert(obj: list, index: 2, value: .Uint(3))
-        try! doc.splice(obj: list, start: 1, delete: 1, values: [.Uint(4), .Uint(5)])
+        let list = try! doc.change { try $0.makeList("list") }.result
+        try! doc.change { try $0.insert(.uint(1), at: 0, in: list) }
+        try! doc.change { try $0.insert(.uint(2), at: 1, in: list) }
+        try! doc.change { try $0.insert(.uint(3), at: 2, in: list) }
+        try! doc.change { try $0.replace(1..<2, with: [.uint(4), .uint(5)], in: list) }
 
         var result: [Value] = []
-        for i in (0 as UInt64) ... 3 {
-            result.append(try! doc.get(obj: list, index: i)!)
+        for i in 0 ... 3 {
+            result.append(try! doc.snapshot[i, in: list]!)
         }
         XCTAssertEqual(
-            result, [.Scalar(.Uint(1)), .Scalar(.Uint(4)), .Scalar(.Uint(5)), .Scalar(.Uint(3))]
+            result, [.scalar(.uint(1)), .scalar(.uint(4)), .scalar(.uint(5)), .scalar(.uint(3))]
         )
     }
 }

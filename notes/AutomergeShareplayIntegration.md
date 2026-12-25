@@ -36,7 +36,7 @@ Using an Automerge document as the core of the shared data model in a GroupActiv
 If the iOS17+ API is available to the app developer, a larger Automerge document can be shared as a file, and then updated with sync messages.
 Otherwise, the app could create an ephemeral Automerge for the state of the session, or if the activity was focused on collaboratively editing a document - that document could be an Automerge-based model that is shared and synced.
 Each application involved would need to create and manage a SyncState object for the other participants, and use that state when receiving sync messages from those peers.
-Syncing using the expected pair of [generateSyncMessage(state:)](https://automerge.org/automerge-swift/documentation/automerge/document/generatesyncmessage(state:)) and [receiveSyncMessage(state:message:)](https://automerge.org/automerge-swift/documentation/automerge/document/receivesyncmessage(state:message:)) methods on an Automerge document.
+Syncing using the expected pair of `syncMessage(for:)` and `receiveSyncMessage(_:from:)` methods on an Automerge document.
 
 > NOTE: The caveat here is that if the documents are large, or hold large items (for example, megapixel images), any single change message may be too large for SharePlay, let alone a collection of them. The current Automerge API doesn't provide a filter or limiter function to even potentially constrain the number of changes by size of the changes.
 

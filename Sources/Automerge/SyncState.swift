@@ -10,24 +10,10 @@ typealias FfiSyncState = AutomergeUniffi.SyncState
 ///
 /// The sync protocol is designed to run over a reliable in-order transport with
 /// the ``SyncState`` tracking the state between successive calls to
-/// ``Document/generateSyncMessage(state:)`` and
-/// ``Document/receiveSyncMessage(state:message:)``.
+/// ``Document/syncMessage(for:)`` and
+/// ``Document/receiveSyncMessage(_:from:)``.
 ///
-/// The following code example illustrates using `SyncState` to generate and receive one side of a network sync.
-/// ```swift
-/// let doc = Document()
-/// let state = SyncState()
-/// repeat {
-///    if let msg = doc.generateSyncMessage(state) {
-///        await network.send(msg)
-///    }
-///    let response = await network.receive() {
-///        try! doc.receiveSyncMessage(state, response)
-///    }
-/// }
-/// ```
-///
-/// For a more thorough example of sync, see <doc:ChangesAndHistory>.
+/// For an example, see <doc:Sync>.
 public struct SyncState: @unchecked Sendable {
     fileprivate let queue = DispatchQueue(label: "automerge-syncstate-queue", qos: .userInteractive)
     fileprivate func sync<T>(execute work: () throws -> T) rethrows -> T {
@@ -42,10 +28,10 @@ public struct SyncState: @unchecked Sendable {
 
     /// The heads last reported by a peer.
     ///
-    /// Use ``Document/receiveSyncMessage(state:message:)`` to update a sync state, which updates this value.
-    public var theirHeads: Set<ChangeHash>? {
+    /// Use ``Document/receiveSyncMessage(_:from:)`` to update a sync state, which updates this value.
+    public var theirHeads: Heads? {
         sync {
-            ffi_state.theirHeads().map { Set($0.map { ChangeHash(bytes: $0) }) }
+            ffi_state.theirHeads().map(Heads.init(ffi:))
         }
     }
 
@@ -82,8 +68,8 @@ public struct SyncState: @unchecked Sendable {
     /// - Parameter bytes: The data that represents a serialized sync state.
     ///
     /// Serialize a sync state using ``SyncState/encode()``.
-    public init(bytes: Data) throws {
-        ffi_state = try wrappedErrors(unexpected: .decodeSyncState) { try FfiSyncState.decode(bytes: Array(bytes)) }
+    public init(bytes: Data) throws(AutomergeError) {
+        ffi_state = try engine { try FfiSyncState.decode(bytes: Array(bytes)) }
     }
 
     /// Reset the state if the connection is interrupted

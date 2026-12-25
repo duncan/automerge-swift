@@ -1,53 +1,33 @@
-# Synchronizing Automerge Documents
+# Sync
 
-Synchronize any Automerge documents to seamlessly share and merge changes.
+Bring two copies of a document up to date by exchanging messages.
 
 ## Overview
 
-You can track the changes to documents yourself, using `heads()` to track points in time in documents, generating changes to apply using the methods``Document/encodeNewChanges()`` and ``Document/encodeChangesSince(heads:)``, and applying the changes with the method ``Document/applyEncodedChanges(encoded:)``.
-To make synchronization between two documents easier, Automerge provides a pair of methods that determine and track the changes needed to synchronize any two documents.
-Using ``SyncState``, these methods keep the size of changes needed to synchronize to a minimum.
+Keep a ``SyncState`` for each peer that a document syncs with. It tracks what the peer has, so that messages carry only what it's missing. Messages have to arrive in order.
 
-### Syncing documents
-
-Create an instance of ``SyncState``, which represents the state of a a peer document, to start the process.
-Use ``Document/generateSyncMessage(state:)`` to update the initial sync state and generate an initial sync message to send to the another document.
-When receiving a sync state message, use ``Document/receiveSyncMessage(state:message:)`` to apply the patches (if any) and update the sync state tracked in `SyncState`.
-
-For example, to sync two documents, create a new instance of `SyncState` for each document.
-Start the sync process by calling `generateSyncMessage(state:)` to generate an initial sync message and send this message to the other document.
-
-On the receiving side, receive the sync message using `receiveSyncMessage(state:message:)` to receive and apply any patches and update the sync state.
-When ever you receive a sync message, attempt to generate a return sync message with `generateSyncMessage(state:)`.
-
-Repeated this process until a call to `generateSyncMessage` doesn't return any bytes for a sync message.
-At that point, the two documents are fully in sync.
-
-The following code illustrates this process with two instances of `Document` in memory:
+Send what ``Document/syncMessage(for:)`` returns until it returns `nil`. Pass what you receive to ``Document/receiveSyncMessage(_:from:)``, then see whether there's a message to send back. The copies match when neither side has a message.
 
 ```swift
-let doc1 = Document()
-
-// ... make changes independently to doc1
-
-let doc2 = doc1.fork()
-
-// ... make changes independently to doc2
-
-let syncState1 = SyncState()
-let syncState2 = SyncState()
-var quiet = false
-while !quiet {
-    quiet = true
-
-    if let msg = doc1.generateSyncMessage(state: sync1) {
-        quiet = false
-        try! doc2.receiveSyncMessage(state: sync2, message: msg)
+let (here, there) = (SyncState(), SyncState())
+var isDone = false
+while !isDone {
+    isDone = true
+    if let message = document.syncMessage(for: here) {
+        try other.receiveSyncMessage(message, from: there)
+        isDone = false
     }
-
-    if let msg = doc2.generateSyncMessage(state: sync2) {
-        quiet = false
-        try! doc1.receiveSyncMessage(state: sync1, message: msg)
+    if let message = other.syncMessage(for: there) {
+        try document.receiveSyncMessage(message, from: here)
+        isDone = false
     }
 }
 ```
+
+``Document/isSynced(with:)`` says whether a peer has confirmed that it has everything.
+
+If a connection drops, call ``SyncState/reset()`` before you sync again. To pick up later where you left off, save ``SyncState/encode()``.
+
+## Sending changes yourself
+
+If you have your own way to track what each peer has, send ``Snapshot/encodedChanges(since:)`` and pass it to ``Document/apply(_:)``. Changes can arrive in any order: the document holds a change back until it has the ones before it. ``Document/missingChanges(for:)`` lists the ones it's waiting for.

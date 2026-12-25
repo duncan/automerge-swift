@@ -11,29 +11,29 @@ class TimestampRangeTests: XCTestCase {
 
     func testWritingADateThatDoesNotFitThrows() throws {
         let doc = Document()
-        let list = try doc.putObject(obj: ObjId.ROOT, key: "list", ty: .List)
-        let text = try doc.putObject(obj: ObjId.ROOT, key: "text", ty: .Text)
-        try doc.spliceText(obj: text, start: 0, delete: 0, value: "hello")
-        let heads = doc.heads()
+        let list = try doc.change { try $0.makeList("list") }.result
+        let text = try doc.change { try $0.makeText("text") }.result
+        try doc.change { try $0.insert("hello", at: 0, in: text) }
+        let heads = doc.heads
 
         for date in unstorable {
-            let value = ScalarValue.Timestamp(date)
+            let value = ScalarValue.timestamp(date)
             let writes: [() throws -> Void] = [
-                { try doc.put(obj: ObjId.ROOT, key: "date", value: value) },
-                { try doc.insert(obj: list, index: 0, value: value) },
-                { try doc.splice(obj: list, start: 0, delete: 0, values: [.Int(1), value]) },
-                { try doc.mark(obj: text, start: 0, end: 2, expand: .none, name: "date", value: value) },
-                { try doc.splitBlock(obj: text, index: 0, block: ["dates": .array([.scalar(value)])]) },
-                { try doc.updateSpans(obj: text, spans: [.text("bye", marks: ["date": value])]) },
+                { try doc.change { try $0.set("date", to: .scalar(value)) } },
+                { try doc.change { try $0.insert(.scalar(value), at: 0, in: list) } },
+                { try doc.change { try $0.replace(0..<0, with: [.int(1), value], in: list) } },
+                { try doc.change { try $0.mark(0..<2, "date", value, expand: .none, in: text) } },
+                { _ = try doc.change { try $0.insertBlock(["dates": .list([.scalar(value)])], at: 0, in: text) } },
+                { try doc.change { try $0.update(text, to: [.text("bye", marks: ["date": value])]) } },
             ]
             for write in writes {
                 XCTAssertThrowsError(try write()) { error in
-                    XCTAssertTrue(error is DocError)
+                    XCTAssertTrue(error is AutomergeError)
                     XCTAssertTrue(error.localizedDescription.contains("date"), error.localizedDescription)
                 }
             }
         }
-        XCTAssertEqual(doc.heads(), heads)
+        XCTAssertEqual(doc.heads, heads)
     }
 
     func testACommitTimestampThatDoesNotFitIsLeftOut() throws {
@@ -41,17 +41,16 @@ class TimestampRangeTests: XCTestCase {
             let doc = Document()
             let none = Date(timeIntervalSince1970: 0)
 
-            let empty = doc.emptyChange(timestamp: date)
-            XCTAssertEqual(doc.change(hash: empty)?.timestamp, none)
+            let empty = doc.addEmptyChange(at: date)
+            XCTAssertEqual(try empty.snapshot.changes().last?.timestamp, none)
 
-            try doc.put(obj: ObjId.ROOT, key: "a", value: .Int(1))
-            doc.commitWith(timestamp: date)
-            XCTAssertEqual(doc.lastLocalChange()?.timestamp, none)
+            let edited = try doc.change(at: date) { try $0.set("a", to: 1) }.change
+            XCTAssertEqual(try edited.snapshot.changes().last?.timestamp, none)
 
-            let edited = try doc.change(at: doc.heads(), timestamp: date) {
-                try $0.put(obj: ObjId.ROOT, key: "a", value: .Int(2))
-            }
-            XCTAssertEqual(try doc.change(hash: XCTUnwrap(edited.first))?.timestamp, none)
+            var transaction = doc.begin()
+            try transaction.set("a", to: 2)
+            let committed = transaction.commit(at: date)
+            XCTAssertEqual(try committed.snapshot.changes().last?.timestamp, none)
         }
     }
 
@@ -66,8 +65,8 @@ class TimestampRangeTests: XCTestCase {
     func testDistantDatesRoundTrip() throws {
         let doc = Document()
         for date in [Date.distantPast, .distantFuture] {
-            try doc.put(obj: ObjId.ROOT, key: "date", value: .Timestamp(date))
-            XCTAssertEqual(try doc.get(obj: ObjId.ROOT, key: "date"), .Scalar(.Timestamp(date)))
+            try doc.change { try $0.set("date", to: .timestamp(date)) }
+            XCTAssertEqual(try doc.snapshot["date"], .scalar(.timestamp(date)))
         }
     }
 }

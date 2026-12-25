@@ -2,11 +2,12 @@ import XCTest
 
 extension XCTestCase {
     func trackForMemoryLeak(
-        instance: AnyObject & Sendable,
+        instance: AnyObject,
         file: StaticString = #filePath,
         line: UInt = #line
     ) {
-        addTeardownBlock { [weak instance] in
+        nonisolated(unsafe) weak let instance = instance
+        addTeardownBlock {
             XCTAssertNil(
                 instance,
                 "potential memory leak on \(String(describing: instance))",

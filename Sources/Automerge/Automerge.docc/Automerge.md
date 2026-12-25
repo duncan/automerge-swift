@@ -1,132 +1,100 @@
 # ``Automerge``
 
-Create, Update, and Synchronize data for collaborative applications.
+Store data that people can change on their own devices, at the same time, and merge without a server.
 
 ## Overview
 
-Automerge makes it easier to store data for your app locally, update that data independently and asynchronously, and consistently merge updates and changes.
+An Automerge document holds nested maps, lists, text and counters. Each copy of a document can change on its own. When copies merge, everyone's changes are kept, and every copy ends up the same. Documents don't depend on a network or a server: you save them as data, and send that data however you like.
 
-- **Seamless, consistent merging** Automerge is a [Conflict-Free Replicated Data Type](https://crdt.tech) (CRDT), which allows concurrent changes on different devices to be merged automatically without requiring any central server.
-For more information on the conflict resolution approach, see [Managing Conflicts](https://automerge.org/docs/cookbook/conflicts/) at the [Automerge site](https://automerge.org).
+Three types do most of the work:
 
-- **Immutable state** Automerge provides an immutable snapshot of the application state at a point in time.
-As you make changes to a Automerge document, or merge in changes from elsewhere, the document collects and organizes those changes. 
-Read <doc:ChangesAndHistory> for more information about accessing that history.
+- A ``Document`` is one copy of a document that you change. It isn't `Sendable`, so one actor owns it.
+- A ``Snapshot`` is one version of a document. It never changes, it's cheap to make, and any thread can read it.
+- A ``Transaction`` is the only way to edit. Its edits become one change, or none do.
 
-- **Network-agnostic** Automerge is a pure data structure library that does not care about networks, protocols, or transports.
+```swift
+let document = Document()
+let colors = try document.change { edit in
+    try edit.makeList("colors", ["blue", "red"])
+}.result
 
-- **Portable** Originally developed in JavaScript, Automerge uses [a core library written](http://github.com/automerge/automerge) in the Rust language.
-Automerge runs on Node.js, Electron, and modern browsers using the core library compiled to WebAssembly.
-The Rust library exposes a C API for use with other languages. 
-On Apple platforms, the app links the static library built by the nested Rust project.
+let other = document.snapshot.fork()
+try other.change { try $0.insert("green", at: 0, in: colors) }
+try document.change { try $0.remove(at: 0, from: colors) }
 
-### API Layers
+try document.merge(other.snapshot)
+try document.snapshot.contents()  // ["colors": ["green", "red"]]
+```
 
-- The lowest layer lets you interact with the cross platform Automerge document API.
-For more information on the core API layer, read <doc:ModelingData> and <doc:ChangesAndHistory>, and the methods exposed on ``Automerge/Document``.
-
-- At a higher layer, this package provides a custom encoder and decoder that you can use to map Codable data types into the dynamic Automerge schema.
-For more information on the Codable layer, read <doc:MappingData> 
-
-### Additional Utilities
-
-The Automerge-swift package conforms an Automerge document to the [`Transferrable`](https://developer.apple.com/documentation/coretransferable/transferable) protocol.
-To aid in sharing Automerge documents as a base type, it also defines a Uniform Type Identifier that you can use in your app to load, save, or share Automerge documents.
-Read <doc:AutomergeDataType> for more information on the data types and saving an Automerge document directly.
-
-`AutomergeUtilities`, a separate module provided by the Automerge-swift package, provides additional methods to assist with debugging your app, and methods to walk and parse the Automerge document schema.
-
-Read <doc:FiveMinuteQuickstart> to get a quick taste of how to use Automerge, or [Meeting Notes, a Document-based SwiftUI app using Automerge](https://automerge.org/MeetingNotes/documentation/meetingnotes/appwalkthrough/) for a walk-through that illustrates how to use Automerge within a demonstration app.
+The core is written in [Rust](https://github.com/automerge/automerge), and documents have the same format in every Automerge library.
 
 ## Topics
 
 ### Essentials
 
-- ``Automerge/Document``
-- <doc:FiveMinuteQuickstart>
-- <doc:AutomergeDataType>
+- <doc:Quickstart>
+- ``Document``
+- ``Snapshot``
+- ``Transaction``
+- ``DocumentReader``
 
-### Reading and Writing Codable Types
+### Values
 
-- <doc:MappingData>
-- ``Automerge/AutomergeEncoder``
-- ``Automerge/AutomergeDecoder``
-- ``Automerge/SchemaStrategy``
-- ``Automerge/AnyCodingKey``
-- ``Automerge/LogVerbosity``
+- ``Value``
+- ``AutomergeValue``
+- ``ScalarValue``
+- ``Candidate``
+- ``OperationID``
 
-### Representing Objects and Values in a Document
+### Objects
 
-- <doc:ModelingData>
-- ``Automerge/ObjType``
-- ``Automerge/ObjId``
-- ``Automerge/Value``
-- ``Automerge/ScalarValue``
-- ``Automerge/Candidate``
-- ``Automerge/OperationId``
-- <doc:AddressBookExample>
+- ``ObjectID``
+- ``MapID``
+- ``ListID``
+- ``TextID``
+- ``AnyObjectID``
 
-### Collaborating with Text
+### Rich text
 
-- ``Automerge/AutomergeText``
-- ``Automerge/Cursor``
-- ``Automerge/MoveCursor``
-- ``Automerge/ElementId``
-- ``Automerge/Position``
-- ``Automerge/Mark``
-- ``Automerge/ExpandMark``
-- ``Automerge/Span``
-- ``Automerge/AutomergeValue``
+- ``Span``
+- ``Mark``
+- ``MarkExpansion``
+- ``TextEncoding``
 
-### Collaborating with Counters
+### Places in lists and text
 
-- ``Automerge/Counter``
+- ``Cursor``
+- ``CursorBias``
+- ``ElementID``
 
-### Synchronizing Documents
-
-- <doc:Sync>
-- ``Automerge/SyncState``
-
-### Inspecting Document History and Changes
+### History
 
 - <doc:ChangesAndHistory>
-- ``Automerge/ChangeHash``
-- ``Automerge/Change``
-- ``Automerge/ChangeMetadata``
-- ``Automerge/Patch``
-- ``Automerge/PatchAction``
-- ``Automerge/PathElement``
-- ``Automerge/Prop``
-- ``Automerge/DeleteSeq``
-- ``Automerge/ActorId``
-- ``Automerge/AuthorId``
+- ``Heads``
+- ``ChangeHash``
+- ``ChangeMetadata``
+- ``Change``
+- ``ActorID``
+- ``AuthorID``
+- ``DocumentStatistics``
 
-### Converting Scalar Values to Local Types
+### Following changes
 
-- ``Automerge/ScalarValueRepresentable``
+- ``DocumentChange``
+- ``Committed``
+- ``Patch``
+- ``PathElement``
+- ``Prop``
 
-### Codable Errors
+### Syncing
 
-- ``Automerge/CodingKeyLookupError``
-- ``Automerge/PathParseError``
-- ``Automerge/BindingError``
+- <doc:Sync>
+- ``SyncState``
 
-### Document Errors 
+### Sharing
 
-- ``Automerge/DecodeChangeError``
-- ``Automerge/DecodeSyncStateError``
-- ``Automerge/DocError``
-- ``Automerge/LoadError``
-- ``Automerge/ReceiveSyncError``
+- <doc:AutomergeDataType>
 
-### Type Conversion Errors
+### Errors
 
-- ``Automerge/ScalarValueConversionError``
-- ``Automerge/BooleanScalarConversionError``
-- ``Automerge/BytesScalarConversionError``
-- ``Automerge/IntScalarConversionError``
-- ``Automerge/FloatingPointScalarConversionError``
-- ``Automerge/StringScalarConversionError``
-- ``Automerge/TimestampScalarConversionError``
-- ``Automerge/UIntScalarConversionError``
-- ``Automerge/URLScalarConversionError``
+- ``AutomergeError``

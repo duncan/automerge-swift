@@ -1,23 +1,23 @@
 @testable import Automerge
 import XCTest
 
-class BlockElementIdsTestCase: XCTestCase {
+class BlockElementIDsTestCase: XCTestCase {
     func testABlockMarkerIsOneElement() throws {
         for encoding in [TextEncoding.utf8, .utf16, .unicodeScalar] {
             let doc = Document(textEncoding: encoding)
-            let text = try doc.putObject(obj: ObjId.ROOT, key: "text", ty: .Text)
-            try doc.spliceText(obj: text, start: 0, delete: 0, value: "ab")
-            _ = try doc.splitBlock(obj: text, index: 1)
-            let length = doc.length(obj: text)
+            let text = try doc.change { try $0.makeText("text") }.result
+            try doc.change { try $0.insert("ab", at: 0, in: text) }
+            _ = try doc.change { try $0.insertBlock(at: 1, in: text) }.result
+            let length = try doc.snapshot.count(of: text)
 
-            let ids = try doc.elementIds(obj: text, range: 0 ..< length)
+            let ids = try doc.snapshot.elementIDs(0 ..< length, in: text)
             XCTAssertEqual(ids.count, 3, "\(encoding)")
             // The marker counts as the object replacement character does in the encoding, as the core counts it.
-            XCTAssertEqual(try ids.map { try doc.position(obj: text, elementId: $0) }, [0, 1, length - 1], "\(encoding)")
+            XCTAssertEqual(try ids.map { try doc.snapshot.position(of: $0, in: text) }, [0, 1, length - 1], "\(encoding)")
 
-            try doc.joinBlock(obj: text, index: 1)
-            XCTAssertNil(try doc.position(obj: text, elementId: ids[1]), "\(encoding)")
-            XCTAssertEqual(try doc.position(obj: text, elementId: ids[2]), 1, "\(encoding)")
+            try doc.change { try $0.removeBlock(at: 1, from: text) }
+            XCTAssertNil(try doc.snapshot.position(of: ids[1], in: text), "\(encoding)")
+            XCTAssertEqual(try doc.snapshot.position(of: ids[2], in: text), 1, "\(encoding)")
         }
     }
 }

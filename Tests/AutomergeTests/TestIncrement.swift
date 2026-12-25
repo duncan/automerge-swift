@@ -4,30 +4,30 @@ import XCTest
 class IncrementTestCase: XCTestCase {
     func testIncrementInMap() {
         let doc = Document()
-        try! doc.put(obj: ObjId.ROOT, key: "counter", value: .Counter(1))
+        try! doc.change { try $0.set("counter", to: .counter(1)) }
 
-        let doc2 = doc.fork()
-        try! doc2.increment(obj: ObjId.ROOT, key: "counter", by: 1)
+        let doc2 = doc.snapshot.fork()
+        try! doc2.change { try $0.increment("counter", by: 1) }
 
-        try! doc.increment(obj: ObjId.ROOT, key: "counter", by: 3)
+        try! doc.change { try $0.increment("counter", by: 3) }
 
-        try! doc.merge(other: doc2)
+        try! doc.merge(doc2.snapshot)
 
-        XCTAssertEqual(try! doc.get(obj: ObjId.ROOT, key: "counter")!, .Scalar(.Counter(5)))
+        XCTAssertEqual(try! doc.snapshot["counter"]!, .scalar(.counter(5)))
     }
 
     func testIncrementInList() {
         let doc = Document()
-        let list = try! doc.putObject(obj: ObjId.ROOT, key: "list", ty: .List)
-        try! doc.insert(obj: list, index: 0, value: .Counter(1))
+        let list = try! doc.change { try $0.makeList("list") }.result
+        try! doc.change { try $0.insert(.counter(1), at: 0, in: list) }
 
-        let doc2 = doc.fork()
-        try! doc2.increment(obj: list, index: 0, by: 1)
+        let doc2 = doc.snapshot.fork()
+        try! doc2.change { try $0.increment(at: 0, by: 1, in: list) }
 
-        try! doc.increment(obj: list, index: 0, by: 3)
+        try! doc.change { try $0.increment(at: 0, by: 3, in: list) }
 
-        try! doc.merge(other: doc2)
+        try! doc.merge(doc2.snapshot)
 
-        XCTAssertEqual(try! doc.get(obj: list, index: 0)!, .Scalar(.Counter(5)))
+        XCTAssertEqual(try! doc.snapshot[0, in: list]!, .scalar(.counter(5)))
     }
 }

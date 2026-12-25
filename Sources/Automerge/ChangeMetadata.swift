@@ -9,23 +9,23 @@ typealias FfiChangeMetadata = AutomergeUniffi.ChangeMetadata
 /// only need to describe a document's history, for example to list who changed it and when:
 ///
 /// ```swift
-/// for change in doc.changeMetadata() {
+/// for change in try document.snapshot.changes() {
 ///     print("\(change.timestamp): \(change.message ?? "no message")")
 /// }
 /// ```
 ///
-/// To get the encoded change itself, for example to send it to another peer, use ``Document/change(hash:)``
+/// To get the encoded change itself, for example to send it to another peer, use ``Snapshot/change(_:)``
 /// with ``hash``.
 public struct ChangeMetadata: Equatable, Hashable, Sendable {
     /// The identity of the change, its hash.
     public let hash: ChangeHash
     /// The identity of the actor that made the change.
-    public let actorId: ActorId
+    public let actorID: ActorID
     /// The author of the change, if it has one.
     ///
     /// Unlike ``Change/recordedAuthor``, this is set on every change an author's actor made, not only the
     /// first.
-    public let author: AuthorId?
+    public let author: AuthorID?
     /// The position of the change among those its actor made, starting at 1.
     public let sequenceNumber: UInt64
     /// The counter of the first operation in the change.
@@ -44,8 +44,8 @@ public struct ChangeMetadata: Equatable, Hashable, Sendable {
 
     init(_ ffi: FfiChangeMetadata) {
         hash = ChangeHash(bytes: ffi.hash)
-        actorId = ActorId(ffi: ffi.actorId)
-        author = ffi.author.map(AuthorId.init(ffi:))
+        actorID = ActorID(ffi: ffi.actorId)
+        author = ffi.author.map(AuthorID.init(ffi:))
         sequenceNumber = ffi.seq
         startOp = ffi.startOp
         maxOp = ffi.maxOp

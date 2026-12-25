@@ -1,31 +1,94 @@
+import enum AutomergeUniffi.HydratedValue
 import enum AutomergeUniffi.Value
+import Foundation
 
-typealias FfiValue = AutomergeUniffi.Value
+/// One value in a document: a scalar, or the ID of an object.
+///
+/// Reading a key or an element gives you this. To read an object with everything in it, use
+/// ``DocumentReader/contents(of:)-(MapID)``.
+public enum Value: Hashable, Sendable {
+    case map(MapID)
+    case list(ListID)
+    case text(TextID)
+    case scalar(ScalarValue)
 
-/// A type that represents a value or object managed by Automerge.
-public enum Value: Equatable, Hashable, Sendable {
-    /// An object type
-    case Object(ObjId, ObjType)
-    /// A scalar value
-    case Scalar(ScalarValue)
-
-    static func fromFfi(value: FfiValue) -> Self {
-        switch value {
-        case let .object(typ, id):
-            return .Object(ObjId(bytes: id), ObjType.fromFfi(ty: typ))
-        case let .scalar(v):
-            return .Scalar(ScalarValue.fromFfi(value: v))
+    init(ffi: AutomergeUniffi.Value) {
+        switch ffi {
+        case let .object(.map, id): self = .map(MapID(bytes: id))
+        case let .object(.list, id): self = .list(ListID(bytes: id))
+        case let .object(.text, id): self = .text(TextID(bytes: id))
+        case let .scalar(value): self = .scalar(ScalarValue.fromFfi(value: value))
         }
     }
 }
 
-extension Value: CustomDebugStringConvertible {
-    public var debugDescription: String {
+/// A value with everything in it: a scalar, text, or a map or list of more values.
+///
+/// The same type reads, creates and updates nested content.
+public indirect enum AutomergeValue: Hashable, Sendable {
+    case map([String: AutomergeValue])
+    case list([AutomergeValue])
+    /// Text that people can edit together. For a string that's always replaced whole, use a scalar.
+    case text(String)
+    case scalar(ScalarValue)
+
+    init(ffi: HydratedValue) {
+        switch ffi {
+        case let .scalar(value): self = .scalar(ScalarValue.fromFfi(value: value))
+        case let .map(value): self = .map(value.mapValues(AutomergeValue.init(ffi:)))
+        case let .list(value): self = .list(value.map(AutomergeValue.init(ffi:)))
+        case let .text(value): self = .text(value)
+        }
+    }
+
+    func toFfi() throws(AutomergeError) -> HydratedValue {
         switch self {
-        case let .Object(objId, objType):
-            return "Object<\(objId), \(objType)>"
-        case let .Scalar(scalarValue):
-            return "ScalarValue<\(scalarValue)>"
+        case let .scalar(value): return try .scalar(value: value.toFfi())
+        case let .map(value): return try .map(value: ffiFields(value))
+        case let .list(value): return try .list(value: engine { try value.map { try $0.toFfi() } })
+        case let .text(value): return .text(value: value)
+        }
+    }
+}
+
+func ffiFields(_ fields: [String: AutomergeValue]) throws(AutomergeError) -> [String: HydratedValue] {
+    try engine { try fields.mapValues { try $0.toFfi() } }
+}
+
+extension AutomergeValue {
+    public static func string(_ value: String) -> Self { .scalar(.string(value)) }
+    public static func int(_ value: Int64) -> Self { .scalar(.int(value)) }
+    public static func uint(_ value: UInt64) -> Self { .scalar(.uint(value)) }
+    public static func double(_ value: Double) -> Self { .scalar(.double(value)) }
+    public static func bool(_ value: Bool) -> Self { .scalar(.bool(value)) }
+    public static func bytes(_ value: Data) -> Self { .scalar(.bytes(value)) }
+    public static func counter(_ value: Int64) -> Self { .scalar(.counter(value)) }
+    public static func timestamp(_ value: Date) -> Self { .scalar(.timestamp(value)) }
+    public static var null: Self { .scalar(.null) }
+}
+
+extension AutomergeValue: ExpressibleByStringLiteral, ExpressibleByIntegerLiteral, ExpressibleByFloatLiteral,
+    ExpressibleByBooleanLiteral, ExpressibleByArrayLiteral, ExpressibleByDictionaryLiteral
+{
+    /// Creates a scalar string. For text that people can edit together, use ``text(_:)``.
+    public init(stringLiteral value: String) { self = .string(value) }
+    public init(integerLiteral value: Int64) { self = .int(value) }
+    public init(floatLiteral value: Double) { self = .double(value) }
+    public init(booleanLiteral value: Bool) { self = .bool(value) }
+    public init(arrayLiteral elements: AutomergeValue...) { self = .list(elements) }
+    public init(dictionaryLiteral elements: (String, AutomergeValue)...) {
+        self = .map(Dictionary(elements) { $1 })
+    }
+}
+
+extension AutomergeValue: CustomStringConvertible {
+    public var description: String {
+        switch self {
+        case let .map(fields):
+            "{" + fields.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)" }.joined(separator: ", ") + "}"
+        case let .list(values): "[" + values.map(\.description).joined(separator: ", ") + "]"
+        case let .text(string): "Text(\(string))"
+        case let .scalar(value): value.description
         }
     }
 }

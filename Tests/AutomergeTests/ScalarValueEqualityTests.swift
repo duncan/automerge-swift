@@ -1,5 +1,4 @@
 import Automerge
-import AutomergeUtilities
 import Foundation
 import XCTest
 
@@ -9,25 +8,25 @@ class ScalarValueEqualityTests: XCTestCase {
     func testNaNEqualsNaNWhateverItsSignOrPayload() {
         for nan in nans {
             let label = "NaN with bit pattern \(String(nan.bitPattern, radix: 16))"
-            XCTAssertEqual(ScalarValue.F64(nan), .F64(nan), label)
-            XCTAssertEqual(ScalarValue.F64(nan), .F64(.nan), label)
-            XCTAssertEqual(ScalarValue.F64(nan).hashValue, ScalarValue.F64(.nan).hashValue, label)
-            XCTAssertEqual(Value.Scalar(.F64(nan)), .Scalar(.F64(.nan)), label)
+            XCTAssertEqual(ScalarValue.double(nan), .double(nan), label)
+            XCTAssertEqual(ScalarValue.double(nan), .double(.nan), label)
+            XCTAssertEqual(ScalarValue.double(nan).hashValue, ScalarValue.double(.nan).hashValue, label)
+            XCTAssertEqual(Value.scalar(.double(nan)), .scalar(.double(.nan)), label)
         }
     }
 
     func testNaNDoesNotEqualNumbersAndOtherDoublesCompareAsDoubleDoes() {
-        XCTAssertNotEqual(ScalarValue.F64(.nan), .F64(0))
-        XCTAssertNotEqual(ScalarValue.F64(.nan), .F64(.infinity))
-        XCTAssertEqual(ScalarValue.F64(-0.0), .F64(0.0))
-        XCTAssertEqual(ScalarValue.F64(-0.0).hashValue, ScalarValue.F64(0.0).hashValue)
-        XCTAssertNotEqual(ScalarValue.F64(1.5), .F64(1.25))
+        XCTAssertNotEqual(ScalarValue.double(.nan), .double(0))
+        XCTAssertNotEqual(ScalarValue.double(.nan), .double(.infinity))
+        XCTAssertEqual(ScalarValue.double(-0.0), .double(0.0))
+        XCTAssertEqual(ScalarValue.double(-0.0).hashValue, ScalarValue.double(0.0).hashValue)
+        XCTAssertNotEqual(ScalarValue.double(1.5), .double(1.25))
     }
 
     func testValuesOfDifferentTypesAreNeverEqual() {
         let values: [ScalarValue] = [
-            .Bytes(Data()), .String(""), .Uint(0), .Int(0), .F64(0), .Counter(0),
-            .Timestamp(Date(timeIntervalSince1970: 0)), .Boolean(false), .Unknown(typeCode: 0, data: Data()), .Null,
+            .bytes(Data()), .string(""), .uint(0), .int(0), .double(0), .counter(0),
+            .timestamp(Date(timeIntervalSince1970: 0)), .bool(false), .unknown(typeCode: 0, data: Data()), .null,
         ]
         for (i, lhs) in values.enumerated() {
             for (j, rhs) in values.enumerated() {
@@ -39,15 +38,15 @@ class ScalarValueEqualityTests: XCTestCase {
 
     func testSetOfValuesFindsANaNItContains() throws {
         let doc = Document()
-        try doc.put(obj: .ROOT, key: "value", value: .F64(.nan))
-        let values = try doc.getAll(obj: .ROOT, key: "value")
-        XCTAssertTrue(values.contains(.Scalar(.F64(.nan))))
+        try doc.change { try $0.set("value", to: .double(.nan)) }
+        let values = try Set(doc.snapshot.candidates("value").map(\.value))
+        XCTAssertTrue(values.contains(.scalar(.double(.nan))))
     }
 
     func testDocumentHoldingNaNHasContentsEquivalentToItsFork() throws {
         let doc = Document()
-        try doc.put(obj: .ROOT, key: "value", value: .F64(.nan))
-        XCTAssertTrue(doc.equivalentContents(doc.fork()))
-        XCTAssertTrue(try doc.equivalentContents(Document(doc.save())))
+        try doc.change { try $0.set("value", to: .double(.nan)) }
+        XCTAssertEqual(try doc.snapshot.contents(), try doc.snapshot.fork().snapshot.contents())
+        XCTAssertEqual(try doc.snapshot.contents(), try Document(doc.snapshot.save()).snapshot.contents())
     }
 }

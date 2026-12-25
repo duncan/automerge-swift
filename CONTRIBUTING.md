@@ -22,8 +22,6 @@ See [Project layers](notes/project-layers.md) for how the pieces fit together.
 
 The Automerge package intentionally holds no additional package dependencies, aside from the core Automerge library. Anything that requires additional package dependencies is not a good fit for this library, and should be developed in an external package/project. For example, [Automerge-repo-swift](http://github.com/automerge/automerge-repo-swift/) adds a number of other dependencies to enable platform-specific transports, storage management, etc.
 
-The supplementary package, `AutomergeUtilities` depends ONLY on Automerge, intended for tooling primarily to assist when debugging or testing.
-
 ## Checking a change
 
 Run `scripts/ci/run.sh` from the package root. The [mirror workflow](.github/workflows/ci.yaml) runs the same command on macOS. It checks formatting and linting, runs the Rust unit tests and links the Swift tests against the locally built library.
@@ -51,7 +49,4 @@ The benchmark baselines were built on an Apple M1 MacBook Pro.
 The script `./scripts/preview-docs.sh` will run a web server previewing the docs.
 This does not pick up all source code changes so you may need to restart the process occasionally.
 
-Documentation is generated using DocC (part of the Swift language toolchain), with content housed in the source code, both in the Swift source and in a DocC catalog directory for each module:
-
-* `Sources/Automerge/Automerge.docc/`
-* `Sources/AutomergeUtilities/AutomergeUtilities.docc/`
+Documentation is generated using DocC (part of the Swift language toolchain), with content in the Swift source and in the DocC catalogs `Sources/Automerge/Automerge.docc/` and `Sources/AutomergeCodable/AutomergeCodable.docc/`.

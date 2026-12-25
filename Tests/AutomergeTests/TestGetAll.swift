@@ -4,67 +4,67 @@ import XCTest
 class GetAllTestCase: XCTestCase {
     func testGetAllInMap() {
         let doc = Document()
-        try! doc.put(obj: ObjId.ROOT, key: "key", value: .String("value1"))
+        try! doc.change { try $0.set("key", to: .string("value1")) }
 
-        let doc2 = doc.fork()
-        try! doc2.put(obj: ObjId.ROOT, key: "key", value: .String("value2"))
-        try! doc.put(obj: ObjId.ROOT, key: "key", value: .String("value3"))
+        let doc2 = doc.snapshot.fork()
+        try! doc2.change { try $0.set("key", to: .string("value2")) }
+        try! doc.change { try $0.set("key", to: .string("value3")) }
 
-        try! doc.merge(other: doc2)
+        try! doc.merge(doc2.snapshot)
 
-        let values = try! doc.getAll(obj: ObjId.ROOT, key: "key")
-        XCTAssertEqual(values, Set([.Scalar(.String("value2")), .Scalar(.String("value3"))]))
+        let values = try! Set(doc.snapshot.candidates("key").map(\.value))
+        XCTAssertEqual(values, Set([.scalar(.string("value2")), .scalar(.string("value3"))]))
     }
 
     func testGetAllInList() {
         let doc = Document()
-        let list = try! doc.putObject(obj: ObjId.ROOT, key: "list", ty: .List)
-        try! doc.insert(obj: list, index: 0, value: .String("value1"))
+        let list = try! doc.change { try $0.makeList("list") }.result
+        try! doc.change { try $0.insert(.string("value1"), at: 0, in: list) }
 
-        let doc2 = doc.fork()
-        try! doc2.put(obj: list, index: 0, value: .String("value2"))
-        try! doc.put(obj: list, index: 0, value: .String("value3"))
+        let doc2 = doc.snapshot.fork()
+        try! doc2.change { try $0.set(0, to: .string("value2"), in: list) }
+        try! doc.change { try $0.set(0, to: .string("value3"), in: list) }
 
-        try! doc.merge(other: doc2)
+        try! doc.merge(doc2.snapshot)
 
-        let values = try! doc.getAll(obj: list, index: 0)
-        XCTAssertEqual(values, Set([.Scalar(.String("value2")), .Scalar(.String("value3"))]))
+        let values = try! Set(doc.snapshot.candidates(at: 0, in: list).map(\.value))
+        XCTAssertEqual(values, Set([.scalar(.string("value2")), .scalar(.string("value3"))]))
     }
 
     func testGetAllAtInMap() {
         let doc = Document()
-        try! doc.put(obj: ObjId.ROOT, key: "key", value: .String("value1"))
+        try! doc.change { try $0.set("key", to: .string("value1")) }
 
-        let doc2 = doc.fork()
-        try! doc2.put(obj: ObjId.ROOT, key: "key", value: .String("value2"))
-        try! doc.put(obj: ObjId.ROOT, key: "key", value: .String("value3"))
+        let doc2 = doc.snapshot.fork()
+        try! doc2.change { try $0.set("key", to: .string("value2")) }
+        try! doc.change { try $0.set("key", to: .string("value3")) }
 
-        try! doc.merge(other: doc2)
+        try! doc.merge(doc2.snapshot)
 
-        let heads = doc.heads()
+        let heads = doc.heads
 
-        try! doc.put(obj: ObjId.ROOT, key: "key", value: .String("value4"))
+        try! doc.change { try $0.set("key", to: .string("value4")) }
 
-        let values = try! doc.getAllAt(obj: ObjId.ROOT, key: "key", heads: heads)
-        XCTAssertEqual(values, Set([.Scalar(.String("value2")), .Scalar(.String("value3"))]))
+        let values = try! Set(doc.snapshot(at: heads).candidates("key").map(\.value))
+        XCTAssertEqual(values, Set([.scalar(.string("value2")), .scalar(.string("value3"))]))
     }
 
     func testGetAllAtInList() {
         let doc = Document()
-        let list = try! doc.putObject(obj: ObjId.ROOT, key: "list", ty: .List)
-        try! doc.insert(obj: list, index: 0, value: .String("value1"))
+        let list = try! doc.change { try $0.makeList("list") }.result
+        try! doc.change { try $0.insert(.string("value1"), at: 0, in: list) }
 
-        let doc2 = doc.fork()
-        try! doc2.put(obj: list, index: 0, value: .String("value2"))
-        try! doc.put(obj: list, index: 0, value: .String("value3"))
+        let doc2 = doc.snapshot.fork()
+        try! doc2.change { try $0.set(0, to: .string("value2"), in: list) }
+        try! doc.change { try $0.set(0, to: .string("value3"), in: list) }
 
-        try! doc.merge(other: doc2)
+        try! doc.merge(doc2.snapshot)
 
-        let heads = doc.heads()
+        let heads = doc.heads
 
-        try! doc.put(obj: list, index: 0, value: .String("value4"))
+        try! doc.change { try $0.set(0, to: .string("value4"), in: list) }
 
-        let values = try! doc.getAllAt(obj: list, index: 0, heads: heads)
-        XCTAssertEqual(values, Set([.Scalar(.String("value2")), .Scalar(.String("value3"))]))
+        let values = try! Set(doc.snapshot(at: heads).candidates(at: 0, in: list).map(\.value))
+        XCTAssertEqual(values, Set([.scalar(.string("value2")), .scalar(.string("value3"))]))
     }
 }

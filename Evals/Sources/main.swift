@@ -1,16 +1,18 @@
 import Automerge
 import Foundation
 
-func heads(_ field: Any?) throws -> Set<ChangeHash> {
+func heads(_ field: Any?) throws -> Heads {
     let hashes = try required(field as? [String], "Missing heads")
-    return try required(Data(hex: hashes.joined()).heads(), "Invalid heads")
+    return Heads(try hashes.map { try required(ChangeHash($0), "Invalid heads") })
 }
 
 struct Adapter {
     let version: String
     private var docs: [String: Document] = [:]
     // The API cannot rebuild an element ID from its description, so keep each one for later requests.
-    private var elements: [String: ElementId] = [:]
+    private var elements: [String: ElementID] = [:]
+    // The version of each document that the last incremental save reached.
+    private var saved: [String: Heads] = [:]
     // What each document knows about each peer that it has connected to.
     private var sessions: [[String]: SyncState] = [:]
 
@@ -18,33 +20,38 @@ struct Adapter {
 
     // Requests that anchor to the elements of a list or text, as it was at any given heads.
     private mutating func anchor(_ op: String, _ r: JSON, in doc: Document) throws -> Any {
-        let at = try r["at"].map(heads)
-        let obj = try doc.sequence(r["path"], at: at)
+        let version = try r["at"].map { try doc.snapshot(at: heads($0)) } ?? doc.snapshot
+        switch try version.object(props(r["path"])) {
+        case .list(let list): return try anchor(op, r, version, in: list)
+        case .text(let text): return try anchor(op, r, version, in: text)
+        case .map: throw Invalid("Expected a list or text")
+        }
+    }
+
+    private mutating func anchor<Kind: SequenceObject>(
+        _ op: String, _ r: JSON, _ version: Snapshot, in object: ObjectID<Kind>
+    ) throws -> Any {
         switch op {
         case "cursor":
             // A position past the end makes a cursor that stays at the end.
-            let index = r["index"] as? UInt64 ?? UInt64(Int64.max)
-            let move: MoveCursor = r["move"] as? String == "before" ? .before : .after
-            let cursor = try at.map { try doc.cursor(obj: obj, position: index, heads: $0, move: move) }
-                ?? doc.cursor(obj: obj, position: index, move: move)
-            return cursor.description
+            let bias: CursorBias = r["move"] as? String == "before" ? .before : .after
+            return try version.cursor(at: r["index"] as? Int ?? .max, in: object, bias: bias).description
         case "elements":
-            let all = 0..<UInt64(Int64.max)
-            let ids = try at.map { try doc.elementIds(obj: obj, range: all, heads: $0) }
-                ?? doc.elementIds(obj: obj, range: all)
+            let ids = try version.elementIDs(0..<version.count(of: object), in: object)
             for id in ids { elements[id.description] = id }
             return ids.map(\.description)
         default:
             if let name = r["element"] as? String {
-                let id = try required(elements[name], "Unknown element")
-                let found = try at.map { try doc.position(obj: obj, elementId: id, heads: $0) }
-                    ?? doc.position(obj: obj, elementId: id)
-                return found ?? NSNull()
+                return try version.position(of: required(elements[name], "Unknown element"), in: object) ?? NSNull()
             }
             let cursor = try required(Cursor(r["cursor"] as? String ?? ""), "Invalid cursor")
-            return try at.map { try doc.position(obj: obj, cursor: cursor, heads: $0) }
-                ?? doc.position(obj: obj, cursor: cursor)
+            return try version.position(of: cursor, in: object)
         }
+    }
+
+    // The patches, when the request asks for them.
+    private func answer(_ r: JSON, _ change: DocumentChange) throws -> Any {
+        r["patches"] == nil ? NSNull() : try packed(change.patches())
     }
 
     mutating func request(_ r: JSON) throws -> Any {
@@ -64,6 +71,7 @@ struct Adapter {
         }
         if op == "reset" {
             docs.removeAll()
+            saved.removeAll()
             elements.removeAll()
             sessions.removeAll()
             return NSNull()
@@ -72,71 +80,67 @@ struct Adapter {
         let from = r["from"] as? String ?? ""
         if ["create", "load", "fork"].contains(op) {
             let bytes = try Data(hex: required(r["actor"] as? String))
-            let actor = try required(ActorId(data: bytes), "Invalid actor")
+            let actor = try required(ActorID(data: bytes), "Invalid actor")
             let doc: Document
             switch op {
-            case "fork": doc = try required(docs[from], "Missing source").fork()
+            case "fork": doc = try required(docs[from], "Missing source").snapshot.fork()
             case "load":
                 let data = try Data(hex: required(r["data"] as? String))
                 doc = try Document(data)
             default: doc = Document(textEncoding: .unicodeScalar)
             }
-            doc.actor = actor
+            try doc.setActor(actor)
             docs[name] = doc
+            saved[name] = nil  // Opening a file or a copy doesn't count as saving it.
             return NSNull()
         }
         let doc = try required(docs[name], "Unknown document \(name)")
         let session = [name, r["peer"] as? String ?? ""]
         switch op {
         case "edit":
-            for mutation in try required(r["do"] as? [[Any]]) { try doc.edit(mutation) }
-            doc.commitWith(timestamp: Date(timeIntervalSince1970: 0))
+            let mutations = try required(r["do"] as? [[Any]])
+            try doc.change(at: Date(timeIntervalSince1970: 0)) { edit in
+                for mutation in mutations { try edit.edit(mutation) }
+            }
         case "merge":
             let other = try required(docs[from], "Missing source")
-            if r["patches"] != nil { return try packed(doc.mergeWithPatches(other: other)) }
-            try doc.merge(other: other)
-        case "save": return doc.save().hex
+            return try answer(r, doc.merge(other.snapshot))
+        case "save":
+            saved[name] = doc.heads
+            return doc.snapshot.save().hex
         case "saveIncremental":
-            let new = try r["since"].map { try doc.encodeChangesSince(heads: heads($0)) } ?? doc.encodeNewChanges()
+            let new = try doc.snapshot.encodedChanges(since: r["since"].map(heads) ?? saved[name] ?? .empty)
+            if r["since"] == nil { saved[name] = doc.heads }
             return new.isEmpty ? NSNull() : new.hex
         case "loadIncremental":
-            let data = try Data(hex: required(r["data"] as? String))
-            if r["patches"] != nil { return try packed(doc.applyEncodedChangesWithPatches(encoded: data)) }
-            try doc.applyEncodedChanges(encoded: data)
-        case "diff": return try packed(doc.difference(from: heads(r["before"]), to: heads(r["after"])))
+            return try answer(r, doc.apply(Data(hex: required(r["data"] as? String))))
+        case "diff": return try packed(doc.snapshot(at: heads(r["after"])).patches(from: heads(r["before"])))
         case "inspect":
-            let view = try r["at"].map { try doc.forkAt(heads: heads($0)) } ?? doc
+            let view = try r["at"].map { try doc.snapshot(at: heads($0)) } ?? doc.snapshot
             var observation = Observation(view)
             return try observation.inspect()
         case "cursor", "elements", "position": return try anchor(op, r, in: doc)
         case "changes":
-            // The public suffix API returns one concatenated buffer. Keep individual
-            // change boundaries by subtracting the history at the requested frontier.
-            let since = try heads(r["since"])
-            let previous = since.isEmpty ? Set<ChangeHash>() : Set(try doc.forkAt(heads: since).getHistory())
-            return try doc.getHistory().filter { !previous.contains($0) }.map {
-                try required(doc.change(hash: $0), "Missing change").bytes.hex
+            let version = doc.snapshot
+            return try version.changes(since: heads(r["since"])).map {
+                try required(version.change($0.hash), "Missing change").bytes.hex
             }
         case "apply":
             var batch = Data()
             for bytes in try required(r["data"] as? [String]) {
                 batch.append(try Data(hex: bytes))
             }
-            if r["patches"] != nil { return try packed(doc.applyEncodedChangesWithPatches(encoded: batch)) }
-            if !batch.isEmpty { try doc.applyEncodedChanges(encoded: batch) }
+            return try answer(r, doc.apply(batch))
         case "connect":
             sessions[session] = try (r["state"] as? String).map { try SyncState(bytes: Data(hex: $0)) } ?? SyncState()
         case "saveSync": return try required(sessions[session], "Not connected").encode().hex
         case "send":
             let state = try required(sessions[session], "Not connected")
-            return doc.generateSyncMessage(state: state)?.hex ?? NSNull()
+            return doc.syncMessage(for: state)?.hex ?? NSNull()
         case "receive":
             let state = try required(sessions[session], "Not connected")
             let message = try Data(hex: required(r["data"] as? String))
-            if r["patches"] != nil {
-                return try packed(doc.receiveSyncMessageWithPatches(state: state, message: message))
-            }
-            try doc.receiveSyncMessage(state: state, message: message)
+            return try answer(r, doc.receiveSyncMessage(message, from: state))
         default: throw Invalid("Unknown operation \(op)")
         }
         return NSNull()

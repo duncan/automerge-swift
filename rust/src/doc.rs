@@ -7,7 +7,7 @@ use automerge::{transaction::Transactable, ReadDoc};
 
 use crate::actor_id::ActorId;
 use crate::candidate::Candidate;
-use crate::cursor::{MoveCursor, Position};
+use crate::cursor::MoveCursor;
 use crate::element_id::ElementId;
 use crate::mark::{ExpandMark, KeyValue, Mark};
 use crate::patches::Patch;
@@ -23,8 +23,40 @@ use crate::{
 pub enum DocError {
     #[error("WrongObjectType")]
     WrongObjectType,
+    #[error("The object isn't in this document")]
+    UnknownObject,
+    #[error("Index {0} is out of bounds")]
+    InvalidIndex(u64),
+    #[error("The cursor doesn't belong to this object")]
+    InvalidCursor,
+    #[error("The value isn't a counter")]
+    NotACounter,
+    #[error("The document doesn't have that version")]
+    UnknownHeads,
+    #[error("The actor already has different changes")]
+    ActorInUse,
     #[error("Internal error: {0}")]
-    Internal(#[from] automerge::AutomergeError),
+    Internal(automerge::AutomergeError),
+}
+
+impl From<am::AutomergeError> for DocError {
+    fn from(error: am::AutomergeError) -> Self {
+        use am::AutomergeError as E;
+        match error {
+            E::InvalidOp(_) => Self::WrongObjectType,
+            E::InvalidObjId(_) | E::InvalidObjIdFormat(_) | E::NotAnObject => Self::UnknownObject,
+            E::InvalidIndex(index) => Self::InvalidIndex(index as u64),
+            E::InvalidCursor(_) | E::InvalidCursorOp | E::InvalidCursorFormat => {
+                Self::InvalidCursor
+            }
+            E::MissingCounter => Self::NotACounter,
+            E::MissingHash(_) | E::InvalidHash(_) => Self::UnknownHeads,
+            E::ActorAuthorMismatch { .. } | E::DuplicateSeqNumber(..) | E::DuplicateActorId(_) => {
+                Self::ActorInUse
+            }
+            other => Self::Internal(other),
+        }
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -73,10 +105,10 @@ pub(crate) fn to_delete_count(value: i64) -> isize {
 
 /// A document, behind locks because Swift can hold it from any thread.
 ///
-/// The second field holds the heads that `encode_new_changes` has reached. automerge keeps its own
-/// for `save_incremental`, but `set_author` replaces the automerge document with a fork, which
-/// starts again from nothing. Lock the document before it.
-pub struct Doc(RwLock<automerge::AutoCommit>, RwLock<Vec<am::ChangeHash>>);
+/// Swift edits it only inside a transaction, and opens one at a time. Snapshots share it and can read it from any
+/// thread, including while a transaction is open, so nothing here may commit the transaction except `commit_with`.
+/// Whatever the core can only do between transactions goes through `committed`.
+pub struct Doc(RwLock<automerge::AutoCommit>);
 
 // These are okay because on the swift side we wrap all accesses of the
 // document to ensure they are only accessed from a single thread
@@ -88,7 +120,7 @@ const NEVER_ATTESTED: &str = "the document isn't attested";
 
 impl From<am::AutoCommit> for Doc {
     fn from(doc: am::AutoCommit) -> Self {
-        Self(RwLock::new(doc), RwLock::default())
+        Self(RwLock::new(doc))
     }
 }
 
@@ -165,72 +197,6 @@ impl Doc {
             .collect()
     }
 
-    pub fn put_in_map(&self, obj: ObjId, key: String, value: ScalarValue) -> Result<(), DocError> {
-        let obj = am::ObjId::from(obj);
-        let mut doc = crate::lock::write(&self.0);
-        assert_map(&*doc, &obj)?;
-        doc.put(obj, key, value).map_err(|e| e.into())
-    }
-
-    pub fn put_object_in_map(
-        &self,
-        obj: ObjId,
-        key: String,
-        value: ObjType,
-    ) -> Result<ObjId, DocError> {
-        let obj = am::ObjId::from(obj);
-        let mut doc = crate::lock::write(&self.0);
-        assert_map(&*doc, &obj)?;
-        let obj = doc.put_object(obj, key, value.into())?;
-        Ok(obj.into())
-    }
-
-    pub fn put_in_list(&self, obj: ObjId, index: u64, value: ScalarValue) -> Result<(), DocError> {
-        let obj = am::ObjId::from(obj);
-        let mut doc = crate::lock::write(&self.0);
-        assert_list(&*doc, &obj)?;
-        doc.put(obj, to_index(index), value).map_err(|e| e.into())
-    }
-
-    pub fn put_object_in_list(
-        &self,
-        obj: ObjId,
-        index: u64,
-        value: ObjType,
-    ) -> Result<ObjId, DocError> {
-        let obj = am::ObjId::from(obj);
-        let mut doc = crate::lock::write(&self.0);
-        assert_list(&*doc, &obj)?;
-        let obj = doc.put_object(obj, to_index(index), value.into())?;
-        Ok(obj.into())
-    }
-
-    pub fn insert_in_list(
-        &self,
-        obj: ObjId,
-        index: u64,
-        value: ScalarValue,
-    ) -> Result<(), DocError> {
-        let obj = am::ObjId::from(obj);
-        let mut doc = crate::lock::write(&self.0);
-        assert_list(&*doc, &obj)?;
-        doc.insert(obj, to_index(index), value)
-            .map_err(|e| e.into())
-    }
-
-    pub fn insert_object_in_list(
-        &self,
-        obj: ObjId,
-        index: u64,
-        value: ObjType,
-    ) -> Result<ObjId, DocError> {
-        let obj = am::ObjId::from(obj);
-        let mut doc = crate::lock::write(&self.0);
-        assert_list(&*doc, &obj)?;
-        let obj = doc.insert_object(obj, to_index(index), value.into())?;
-        Ok(obj.into())
-    }
-
     pub fn delete_in_map(&self, obj: ObjId, key: String) -> Result<(), DocError> {
         let obj = am::ObjId::from(obj);
         let mut doc = crate::lock::write(&self.0);
@@ -299,62 +265,6 @@ impl Doc {
         Ok(doc.get_at(obj, to_index(idx), &heads)?.map(|v| v.into()))
     }
 
-    pub fn get_all_in_map(&self, obj: ObjId, key: String) -> Result<Vec<Value>, DocError> {
-        let obj = am::ObjId::from(obj);
-        let doc = crate::lock::read(&self.0);
-        assert_map(&*doc, &obj)?;
-        let vals = doc.get_all(&obj, key)?;
-        Ok(vals
-            .into_iter()
-            .map(|(v, id)| Value::from((v, id)))
-            .collect::<Vec<_>>())
-    }
-
-    pub fn get_all_in_list(&self, obj: ObjId, index: u64) -> Result<Vec<Value>, DocError> {
-        let obj = am::ObjId::from(obj);
-        let doc = crate::lock::read(&self.0);
-        assert_sequence(&*doc, &obj)?;
-        let vals = doc.get_all(&obj, to_index(index))?;
-        Ok(vals
-            .into_iter()
-            .map(|(v, id)| Value::from((v, id)))
-            .collect::<Vec<_>>())
-    }
-
-    pub fn get_all_at_in_map(
-        &self,
-        obj: ObjId,
-        key: String,
-        heads: Vec<ChangeHash>,
-    ) -> Result<Vec<Value>, DocError> {
-        let obj = am::ObjId::from(obj);
-        let doc = crate::lock::read(&self.0);
-        let heads = heads
-            .into_iter()
-            .map(am::ChangeHash::from)
-            .collect::<Vec<_>>();
-        assert_map(&*doc, &obj)?;
-        let vals = doc.get_all_at(&obj, key, heads.as_slice())?;
-        Ok(vals.into_iter().map(Value::from).collect::<Vec<_>>())
-    }
-
-    pub fn get_all_at_in_list(
-        &self,
-        obj: ObjId,
-        index: u64,
-        heads: Vec<ChangeHash>,
-    ) -> Result<Vec<Value>, DocError> {
-        let obj = am::ObjId::from(obj);
-        let doc = crate::lock::read(&self.0);
-        let heads = heads
-            .into_iter()
-            .map(am::ChangeHash::from)
-            .collect::<Vec<_>>();
-        assert_sequence(&*doc, &obj)?;
-        let vals = doc.get_all_at(&obj, to_index(index), heads.as_slice())?;
-        Ok(vals.into_iter().map(Value::from).collect::<Vec<_>>())
-    }
-
     pub fn candidates_in_map(
         &self,
         obj: ObjId,
@@ -377,18 +287,6 @@ impl Doc {
         let doc = crate::lock::read(&self.0);
         assert_sequence(&*doc, &obj)?;
         candidates(&doc, &obj, to_index(index).into(), heads)
-    }
-
-    pub fn map_keys(&self, obj: ObjId) -> Vec<String> {
-        crate::lock::read(&self.0)
-            .keys(am::ObjId::from(obj))
-            .collect()
-    }
-
-    pub fn map_keys_at(&self, obj: ObjId, heads: Vec<ChangeHash>) -> Vec<String> {
-        let obj = am::ObjId::from(obj);
-        let heads = heads.into_iter().map(|h| h.into()).collect::<Vec<_>>();
-        crate::lock::read(&self.0).keys_at(&obj, &heads).collect()
     }
 
     pub fn map_entries(&self, obj: ObjId) -> Result<Vec<KeyValue>, DocError> {
@@ -485,7 +383,7 @@ impl Doc {
         };
         doc.get_cursor_moving(&obj, position, None, move_cursor.into())
             .map(|c| c.into())
-            .map_err(|error| DocError::Internal(error))
+            .map_err(DocError::from)
     }
 
     pub fn cursor_at(
@@ -516,7 +414,7 @@ impl Doc {
             move_cursor.into(),
         )
         .map(|c| c.into())
-        .map_err(|error| DocError::Internal(error))
+        .map_err(DocError::from)
     }
 
     pub fn cursor_position(&self, obj: ObjId, cursor: Cursor) -> Result<u64, DocError> {
@@ -524,7 +422,7 @@ impl Doc {
         let doc = crate::lock::read(&self.0);
         doc.get_cursor_position(obj, &cursor.into(), None)
             .map(|cursor| cursor as u64)
-            .map_err(|error| DocError::Internal(error))
+            .map_err(DocError::from)
     }
 
     pub fn cursor_position_at(
@@ -541,7 +439,7 @@ impl Doc {
             .collect::<Vec<_>>();
         doc.get_cursor_position(obj, &cursor.into(), Some((&heads).into()))
             .map(|cursor| cursor as u64)
-            .map_err(|error| DocError::Internal(error))
+            .map_err(DocError::from)
     }
 
     pub fn element_ids(
@@ -710,6 +608,29 @@ impl Doc {
             .collect())
     }
 
+    pub fn marks_at_index(
+        &self,
+        obj: ObjId,
+        index: u64,
+        heads: Option<Vec<ChangeHash>>,
+    ) -> Result<Vec<Mark>, DocError> {
+        let obj = am::ObjId::from(obj);
+        let doc = crate::lock::read(&self.0);
+        assert_text(&*doc, &obj)?;
+        let heads = heads.map(|heads| {
+            heads
+                .into_iter()
+                .map(am::ChangeHash::from)
+                .collect::<Vec<_>>()
+        });
+        let marks = doc.get_marks(
+            obj,
+            to_index(index),
+            heads.as_ref().map(|heads| heads.into()),
+        )?;
+        Ok(Mark::from_markset(marks, index))
+    }
+
     pub fn marks_at(&self, obj: ObjId, heads: Vec<ChangeHash>) -> Result<Vec<Mark>, DocError> {
         let obj = am::ObjId::from(obj);
         let doc = crate::lock::write(&self.0);
@@ -723,37 +644,6 @@ impl Doc {
             .into_iter()
             .map(|m| Mark::from(&m))
             .collect())
-    }
-
-    pub fn marks_at_position(
-        &self,
-        obj: ObjId,
-        position: Position,
-        heads: Vec<ChangeHash>,
-    ) -> Result<Vec<Mark>, DocError> {
-        let obj = am::ObjId::from(obj);
-        let doc = crate::lock::read(&self.0);
-        assert_text(&*doc, &obj)?;
-        let heads = heads
-            .into_iter()
-            .map(am::ChangeHash::from)
-            .collect::<Vec<_>>();
-        let index = match position {
-            Position::Cursor { position: cursor } => {
-                doc.get_cursor_position(obj.clone(), &cursor.into(), Some((&heads).into()))?
-            }
-            Position::Index { position: index } => to_index(index),
-        };
-        let markset = doc.get_marks(obj, index, Some((&heads).into()))?;
-        Ok(Mark::from_markset(markset, index as u64))
-    }
-
-    pub fn split_block(&self, obj: ObjId, index: u64) -> Result<ObjId, DocError> {
-        let mut doc = crate::lock::write(&self.0);
-        let obj = am::ObjId::from(obj);
-        assert_text(&*doc, &obj)?;
-        let id = doc.split_block(obj, index as usize)?;
-        Ok(id.into())
     }
 
     pub fn split_block_with_value(
@@ -864,21 +754,26 @@ impl Doc {
         Ok(doc.spans_at(obj, &heads)?.map(Span::from).collect())
     }
 
-    pub fn merge(&self, other: Arc<Self>) -> Result<(), DocError> {
-        if let Some((mut doc, mut other)) = self.lock_to_merge(&other) {
-            doc.merge(&mut other)?;
+    /// Merges the changes that `heads` covers from the other document, ignoring its open transaction.
+    pub fn merge(&self, other: Arc<Self>, heads: Vec<ChangeHash>) -> Result<(), DocError> {
+        let mut wanted: Vec<am::ChangeHash> = heads.iter().cloned().map(Into::into).collect();
+        wanted.sort_unstable();
+        {
+            let Some((mut doc, mut other)) = self.lock_to_merge(&other) else {
+                return Ok(());
+            };
+            if other.pending_ops() == 0 {
+                let mut current = other.get_heads();
+                current.sort_unstable();
+                if current == wanted {
+                    doc.merge(&mut other)?;
+                    return Ok(());
+                }
+            }
         }
+        let mut version = other.at(heads, |other| Ok(other.clone()))?;
+        crate::lock::write(&self.0).merge(&mut version)?;
         Ok(())
-    }
-
-    pub fn merge_with_patches(&self, other: Arc<Self>) -> Result<Vec<Patch>, DocError> {
-        let Some((doc, mut other)) = self.lock_to_merge(&other) else {
-            return Ok(Vec::new());
-        };
-        Self::do_with_patches(doc, move |doc| {
-            doc.merge(&mut other)?;
-            Ok(())
-        })
     }
 
     /// Locks this document and the one to merge into it, this one first in the result.
@@ -886,14 +781,10 @@ impl Doc {
     /// Always takes the two locks in the order of the documents' addresses. If two threads merged a pair of
     /// documents in opposite directions and each locked its own document first, both would wait forever.
     ///
-    /// Returns `None` if they're the same document, which can't be locked twice and has nothing to merge. Like any
-    /// merge, that still commits the open edits.
+    /// Returns `None` if they're the same document, which can't be locked twice and has nothing to merge.
     fn lock_to_merge<'a>(&'a self, other: &'a Self) -> Option<(DocGuard<'a>, DocGuard<'a>)> {
         match std::ptr::from_ref(self).cmp(&std::ptr::from_ref(other)) {
-            Ordering::Equal => {
-                crate::lock::write(&self.0).commit();
-                None
-            }
+            Ordering::Equal => None,
             Ordering::Less => {
                 let doc = crate::lock::write(&self.0);
                 Some((doc, crate::lock::write(&other.0)))
@@ -920,11 +811,8 @@ impl Doc {
         crate::lock::write(&self.0).rollback() as u64
     }
 
-    pub fn save(&self) -> Vec<u8> {
-        let mut doc = crate::lock::write(&self.0);
-        let bytes = doc.save();
-        *crate::lock::write(&self.1) = doc.get_heads();
-        bytes
+    pub fn save(&self, heads: Vec<ChangeHash>) -> Result<Vec<u8>, DocError> {
+        self.at(heads, |doc| Ok(doc.save()))
     }
 
     pub fn load_with_text_encoding(
@@ -958,17 +846,17 @@ impl Doc {
     }
 
     pub fn generate_sync_message(&self, sync_state: Arc<SyncState>) -> Option<Vec<u8>> {
-        let mut doc = crate::lock::write(&self.0);
         let mut state = crate::lock::write(&sync_state.0);
-        let sync = doc.sync().expect(NEVER_ATTESTED);
-        sync.generate_sync_message(&mut state)
-            .map(|msg| msg.encode())
+        self.committed(|doc| {
+            let sync = doc.sync().expect(NEVER_ATTESTED);
+            sync.generate_sync_message(&mut state)
+                .map(|msg| msg.encode())
+        })
     }
 
     pub fn has_our_changes(&self, sync_state: Arc<SyncState>) -> bool {
-        let mut doc = crate::lock::write(&self.0);
         let state = crate::lock::read(&sync_state.0);
-        doc.has_our_changes(&state)
+        self.committed(|doc| doc.has_our_changes(&state))
     }
 
     pub fn receive_sync_message(
@@ -978,55 +866,148 @@ impl Doc {
     ) -> Result<(), ReceiveSyncError> {
         let message =
             am::sync::Message::decode(&message).map_err(|_| ReceiveSyncError::InvalidMessage)?;
-        let mut doc = crate::lock::write(&self.0);
         let mut state = crate::lock::write(&sync_state.0);
+        let mut doc = crate::lock::write(&self.0);
         doc.sync()?.receive_sync_message(&mut state, message)?;
         Ok(())
     }
 
-    pub fn receive_sync_message_with_patches(
-        &self,
-        sync_state: Arc<SyncState>,
-        message: Vec<u8>,
-    ) -> Result<Vec<Patch>, ReceiveSyncError> {
-        let message =
-            am::sync::Message::decode(&message).map_err(|_| ReceiveSyncError::InvalidMessage)?;
-        let doc = crate::lock::write(&self.0);
-        let mut state = crate::lock::write(&sync_state.0);
-        Self::do_with_patches(doc, move |doc| {
-            doc.sync()?.receive_sync_message(&mut state, message)?;
-            Ok(())
-        })
-    }
-
-    pub fn fork(&self) -> Arc<Self> {
-        let mut doc = crate::lock::write(&self.0);
-        Arc::new(Self::from(doc.fork()))
-    }
-
-    pub fn fork_at(&self, heads: Vec<ChangeHash>) -> Result<Arc<Self>, DocError> {
-        let mut doc = crate::lock::write(&self.0);
-        let heads = heads
-            .into_iter()
-            .map(am::ChangeHash::from)
-            .collect::<Vec<_>>();
-        let new = doc.fork_at(&heads)?;
-        Ok(Arc::new(Self::from(new)))
+    pub fn fork(&self, heads: Vec<ChangeHash>) -> Result<Arc<Self>, DocError> {
+        let copy = self.at(heads, |doc| Ok(Self::from(doc.fork())))?;
+        // The core's `fork_at`, unlike `fork`, doesn't carry the author over.
+        copy.set_author(self.author());
+        Ok(Arc::new(copy))
     }
 
     pub fn heads(&self) -> Vec<ChangeHash> {
-        crate::lock::write(&self.0)
-            .get_heads()
-            .into_iter()
-            .map(|h| h.into())
-            .collect()
+        self.committed(|doc| doc.get_heads().into_iter().map(ChangeHash::from).collect())
     }
 
-    pub fn changes(&self) -> Vec<ChangeHash> {
-        let empty_heads: Vec<am::ChangeHash> = Vec::new();
+    /// Runs `f` on the last committed version.
+    ///
+    /// The core commits an open transaction before it forks, saves, compares or lists changes. If one has edits, this
+    /// uses a copy without them.
+    fn committed<T>(&self, f: impl FnOnce(&mut am::AutoCommit) -> T) -> T {
         let mut doc = crate::lock::write(&self.0);
-        let changes = doc.get_changes(&empty_heads);
-        changes.into_iter().map(|h| h.hash().into()).collect()
+        if doc.pending_ops() == 0 {
+            return f(&mut doc);
+        }
+        let mut copy = doc.clone();
+        drop(doc);
+        copy.rollback();
+        f(&mut copy)
+    }
+
+    /// Runs `f` on a document that has only the changes that `heads` covers.
+    fn at<T>(
+        &self,
+        heads: Vec<ChangeHash>,
+        f: impl FnOnce(&mut am::AutoCommit) -> Result<T, DocError>,
+    ) -> Result<T, DocError> {
+        let mut heads: Vec<am::ChangeHash> = heads.into_iter().map(Into::into).collect();
+        heads.sort_unstable();
+        self.committed(|doc| {
+            let mut current = doc.get_heads();
+            current.sort_unstable();
+            if current == heads {
+                f(doc)
+            } else {
+                f(&mut doc.fork_at(&heads)?)
+            }
+        })
+    }
+
+    /// Whether the document has every one of these changes.
+    pub fn has_changes(&self, hashes: Vec<ChangeHash>) -> bool {
+        self.committed(|doc| {
+            hashes
+                .into_iter()
+                .all(|hash| doc.get_change_meta_by_hash(&hash.into()).is_some())
+        })
+    }
+
+    /// Whether the version at `heads` includes every one of these changes.
+    pub fn covers(&self, heads: Vec<ChangeHash>, hashes: Vec<ChangeHash>) -> bool {
+        let mut heads: Vec<am::ChangeHash> = heads.into_iter().map(Into::into).collect();
+        heads.sort_unstable();
+        let hashes: Vec<am::ChangeHash> = hashes.into_iter().map(Into::into).collect();
+        self.committed(|doc| {
+            if !hashes
+                .iter()
+                .all(|hash| doc.get_change_meta_by_hash(hash).is_some())
+            {
+                return false;
+            }
+            let mut current = doc.get_heads();
+            current.sort_unstable();
+            current == heads
+                || hashes == heads
+                || doc
+                    .get_changes_meta(&heads)
+                    .iter()
+                    .all(|later| !hashes.contains(&later.hash))
+        })
+    }
+
+    /// Reads an object and everything in it.
+    pub fn hydrate(
+        &self,
+        obj: ObjId,
+        heads: Option<Vec<ChangeHash>>,
+    ) -> Result<HydratedValue, DocError> {
+        let obj = am::ObjId::from(obj);
+        let heads = heads.map(|heads| {
+            heads
+                .into_iter()
+                .map(am::ChangeHash::from)
+                .collect::<Vec<_>>()
+        });
+        let doc = crate::lock::read(&self.0);
+        let value = doc.hydrate(&obj, heads.as_deref().map(Into::into))?;
+        Ok((&value).into())
+    }
+
+    /// Sets a key to a nested value, and returns the new object if it isn't a scalar.
+    pub fn put_value_in_map(
+        &self,
+        obj: ObjId,
+        key: String,
+        value: HydratedValue,
+    ) -> Result<Option<ObjId>, DocError> {
+        let obj = am::ObjId::from(obj);
+        let mut doc = crate::lock::write(&self.0);
+        assert_map(&*doc, &obj)?;
+        put_value(&mut doc, &obj, key.into(), value, false)
+    }
+
+    /// Sets or inserts a nested value in a list, and returns the new object if it isn't a scalar.
+    pub fn put_value_in_list(
+        &self,
+        obj: ObjId,
+        index: u64,
+        value: HydratedValue,
+        insert: bool,
+    ) -> Result<Option<ObjId>, DocError> {
+        let obj = am::ObjId::from(obj);
+        let mut doc = crate::lock::write(&self.0);
+        assert_list(&*doc, &obj)?;
+        put_value(&mut doc, &obj, to_index(index).into(), value, insert)
+    }
+
+    /// Makes an object's contents match `value`, changing only what differs.
+    pub fn update_object(&self, obj: ObjId, value: HydratedValue) -> Result<(), DocError> {
+        let obj = am::ObjId::from(obj);
+        let mut doc = crate::lock::write(&self.0);
+        let value = value.into_hydrate(doc.text_encoding());
+        Ok(doc.update_object(&obj, &value)?)
+    }
+
+    /// The hashes of the changes that `heads` covers, oldest first.
+    pub fn changes(&self, heads: Vec<ChangeHash>) -> Result<Vec<ChangeHash>, DocError> {
+        self.at(heads, |doc| {
+            let changes = doc.get_changes(&[]);
+            Ok(changes.into_iter().map(|h| h.hash().into()).collect())
+        })
     }
 
     pub fn difference(&self, before: Vec<ChangeHash>, after: Vec<ChangeHash>) -> Vec<Patch> {
@@ -1038,9 +1019,10 @@ impl Doc {
             .into_iter()
             .map(am::ChangeHash::from)
             .collect::<Vec<_>>();
-        let mut doc = crate::lock::write(&self.0);
-        let patches = doc.diff(&lhs, &rhs);
-        patches.into_iter().map(Patch::from).collect()
+        self.committed(|doc| {
+            let patches = doc.diff(&lhs, &rhs);
+            patches.into_iter().map(Patch::from).collect()
+        })
     }
 
     pub fn object_difference(
@@ -1053,9 +1035,10 @@ impl Doc {
         let obj = am::ObjId::from(obj);
         let before: Vec<_> = before.into_iter().map(am::ChangeHash::from).collect();
         let after: Vec<_> = after.into_iter().map(am::ChangeHash::from).collect();
-        let mut doc = crate::lock::write(&self.0);
-        let patches = doc.diff_obj(&obj, &before, &after, recursive)?;
-        Ok(patches.into_iter().map(Patch::from).collect())
+        self.committed(|doc| {
+            let patches = doc.diff_obj(&obj, &before, &after, recursive)?;
+            Ok(patches.into_iter().map(Patch::from).collect())
+        })
     }
 
     pub fn stats(&self) -> Stats {
@@ -1073,27 +1056,20 @@ impl Doc {
             .map(|m| Change::from(m.clone()))
     }
 
-    pub fn changes_metadata(&self, heads: Vec<ChangeHash>) -> Vec<ChangeMetadata> {
-        let heads = heads
-            .into_iter()
-            .map(am::ChangeHash::from)
-            .collect::<Vec<_>>();
-        let mut doc = crate::lock::write(&self.0);
-        doc.get_changes_meta(&heads)
-            .into_iter()
-            .map(ChangeMetadata::from)
-            .collect()
-    }
-
-    pub fn change_metadata_by_hash(&self, hash: ChangeHash) -> Option<ChangeMetadata> {
-        let mut doc = crate::lock::write(&self.0);
-        doc.get_change_meta_by_hash(&am::ChangeHash::from(hash))
-            .map(ChangeMetadata::from)
-    }
-
-    pub fn last_local_change(&self) -> Option<Change> {
-        let mut doc = crate::lock::write(&self.0);
-        doc.get_last_local_change().map(Change::from)
+    /// The changes that `heads` covers and `since` doesn't, oldest first.
+    pub fn changes_metadata(
+        &self,
+        since: Vec<ChangeHash>,
+        heads: Vec<ChangeHash>,
+    ) -> Result<Vec<ChangeMetadata>, DocError> {
+        let since: Vec<_> = since.into_iter().map(am::ChangeHash::from).collect();
+        self.at(heads, |doc| {
+            Ok(doc
+                .get_changes_meta(&since)
+                .into_iter()
+                .map(ChangeMetadata::from)
+                .collect())
+        })
     }
 
     pub fn missing_deps(&self, heads: Vec<ChangeHash>) -> Vec<ChangeHash> {
@@ -1118,28 +1094,20 @@ impl Doc {
             .collect::<Vec<_>>())
     }
 
-    pub fn encode_new_changes(&self) -> Vec<u8> {
-        let mut doc = crate::lock::write(&self.0);
-        let mut encoded = crate::lock::write(&self.1);
-        let bytes = doc.save_after(&encoded);
-        if !bytes.is_empty() {
-            *encoded = doc.get_heads();
-        }
-        bytes
-    }
-
-    pub fn encode_changes_since(&self, heads: Vec<ChangeHash>) -> Result<Vec<u8>, DocError> {
-        let mut doc = crate::lock::write(&self.0);
-        let heads = heads
-            .into_iter()
-            .map(am::ChangeHash::from)
-            .collect::<Vec<_>>();
-        let changes = doc.get_changes(&heads);
-        let mut result = Vec::new();
-        for change in changes {
-            result.extend(change.clone().bytes().as_ref());
-        }
-        Ok(result)
+    /// Encodes the changes that `heads` covers and `since` doesn't.
+    pub fn encode_changes(
+        &self,
+        since: Vec<ChangeHash>,
+        heads: Vec<ChangeHash>,
+    ) -> Result<Vec<u8>, DocError> {
+        let since: Vec<_> = since.into_iter().map(am::ChangeHash::from).collect();
+        self.at(heads, |doc| {
+            let mut result = Vec::new();
+            for change in doc.get_changes(&since) {
+                result.extend(change.clone().bytes().as_ref());
+            }
+            Ok(result)
+        })
     }
 
     pub fn apply_encoded_changes(&self, changes: Vec<u8>) -> Result<(), DocError> {
@@ -1148,32 +1116,29 @@ impl Doc {
         doc.load_incremental(&changes)?;
         Ok(())
     }
+}
 
-    pub fn apply_encoded_changes_with_patches(
-        &self,
-        changes: Vec<u8>,
-    ) -> Result<Vec<Patch>, DocError> {
-        let doc = crate::lock::write(&self.0);
-        Self::do_with_patches(doc, move |doc| {
-            doc.load_incremental(changes.as_slice())?;
-            Ok(())
-        })
-    }
-
-    fn do_with_patches<F, E>(
-        mut doc: RwLockWriteGuard<am::AutoCommit>,
-        f: F,
-    ) -> Result<Vec<Patch>, E>
-    where
-        F: FnOnce(&mut RwLockWriteGuard<am::AutoCommit>) -> Result<(), E>,
-    {
-        // Note no early return so we get a chance to pop the patches
-        doc.update_diff_cursor();
-        let result = f(&mut doc);
-        let am_patches = doc.diff_incremental();
-        result?;
-        let patches = am_patches.into_iter().map(|p| p.into()).collect();
-        Ok(patches)
+fn put_value(
+    doc: &mut am::AutoCommit,
+    obj: &am::ObjId,
+    prop: am::Prop,
+    value: HydratedValue,
+    insert: bool,
+) -> Result<Option<ObjId>, DocError> {
+    match value {
+        HydratedValue::Scalar { value } => {
+            match prop {
+                am::Prop::Seq(index) if insert => doc.insert(obj, index, value)?,
+                prop => doc.put(obj, prop, value)?,
+            }
+            Ok(None)
+        }
+        value => {
+            let value = value.into_hydrate(doc.text_encoding());
+            Ok(Some(
+                doc.batch_create_object(obj, prop, &value, insert)?.into(),
+            ))
+        }
     }
 }
 

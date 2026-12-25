@@ -4,27 +4,27 @@ import XCTest
 class GetAtTests: XCTestCase {
     func testGetAtInMap() {
         let doc = Document()
-        try! doc.put(obj: ObjId.ROOT, key: "key", value: .String("one"))
+        try! doc.change { try $0.set("key", to: .string("one")) }
 
-        let heads = doc.heads()
+        let heads = doc.heads
 
-        try! doc.put(obj: ObjId.ROOT, key: "key", value: .String("two"))
+        try! doc.change { try $0.set("key", to: .string("two")) }
 
-        let result = try! doc.getAt(obj: ObjId.ROOT, key: "key", heads: heads)
-        XCTAssertEqual(result!, .Scalar(.String("one")))
+        let result = try! doc.snapshot(at: heads)["key"]
+        XCTAssertEqual(result!, .scalar(.string("one")))
     }
 
     func testGetAtInList() {
         let doc = Document()
-        let list = try! doc.putObject(obj: ObjId.ROOT, key: "list", ty: .List)
+        let list = try! doc.change { try $0.makeList("list") }.result
 
-        try! doc.insert(obj: list, index: 0, value: .String("one"))
+        try! doc.change { try $0.insert(.string("one"), at: 0, in: list) }
 
-        let heads = doc.heads()
+        let heads = doc.heads
 
-        try! doc.put(obj: list, index: 0, value: .String("two"))
+        try! doc.change { try $0.set(0, to: .string("two"), in: list) }
 
-        let result = try! doc.getAt(obj: list, index: 0, heads: heads)
-        XCTAssertEqual(result!, .Scalar(.String("one")))
+        let result = try! doc.snapshot(at: heads)[0, in: list]
+        XCTAssertEqual(result!, .scalar(.string("one")))
     }
 }

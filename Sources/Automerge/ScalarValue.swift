@@ -1,4 +1,3 @@
-import enum AutomergeUniffi.DocError
 import enum AutomergeUniffi.ScalarValue
 import Foundation
 
@@ -7,58 +6,56 @@ typealias FFIScalar = AutomergeUniffi.ScalarValue
 /// A type that represents a primitive Automerge value.
 public enum ScalarValue: Equatable, Hashable, Sendable {
     /// A byte buffer.
-    case Bytes(Data)
+    case bytes(Data)
     /// A string.
-    case String(String)
+    case string(String)
     /// An unsigned integer.
-    case Uint(UInt64)
+    case uint(UInt64)
     /// A signed integer.
-    case Int(Int64)
+    case int(Int64)
     /// A floating point number.
-    case F64(Double)
+    case double(Double)
     /// An integer counter.
-    case Counter(Int64)
+    case counter(Int64)
     /// A 64-bit signed integer that represents the number of milliseconds since the UNIX epoch.
     ///
     /// Writing a date that isn't finite, or that doesn't fit in 64-bit milliseconds, throws an error.
-    case Timestamp(Date)
+    case timestamp(Date)
     /// A Boolean value.
-    case Boolean(Bool)
+    case bool(Bool)
     /// An unknown, raw scalar type.
     ///
     /// This type is reserved for forward compatibility, and is not expected to be created directly.
-    case Unknown(typeCode: UInt8, data: Data)
+    case unknown(typeCode: UInt8, data: Data)
     /// A null.
-    case Null
+    case null
 
-    func toFfi() throws -> FFIScalar {
+    func toFfi() throws(AutomergeError) -> FFIScalar {
         switch self {
-        case let .Bytes(b):
+        case let .bytes(b):
             return .bytes(value: Array(b))
-        case let .String(s):
+        case let .string(s):
             return .string(value: s)
-        case let .Uint(i):
+        case let .uint(i):
             return .uint(value: i)
-        case let .Int(i):
+        case let .int(i):
             return .int(value: i)
-        case let .F64(d):
+        case let .double(d):
             return .f64(value: d)
-        case let .Counter(i):
+        case let .counter(i):
             return .counter(value: i)
-        case let .Timestamp(date):
+        case let .timestamp(date):
             // Date counts from 2001, so a whole millisecond can come back as slightly less. Round to the nearest one.
             let milliseconds = (date.timeIntervalSince1970 * 1000).rounded()
             guard let value = Int64(exactly: milliseconds) else {
-                throw AutomergeUniffi.DocError.Internal(
-                    message: "The date is outside the range Automerge can store in 64-bit milliseconds"
-                )
+                throw AutomergeError.dateOutOfRange
             }
             return .timestamp(value: value)
-        case let .Boolean(v):
+        case let .bool(v):
             return .boolean(value: v)
-        case let .Unknown(t, d):
+        case let .unknown(t, d):
             return .unknown(typeCode: t, data: Array(d))
-        case .Null:
+        case .null:
             return .null
         }
     }
@@ -66,25 +63,25 @@ public enum ScalarValue: Equatable, Hashable, Sendable {
     static func fromFfi(value: FFIScalar) -> Self {
         switch value {
         case let .bytes(value):
-            return .Bytes(Data(value))
+            return .bytes(Data(value))
         case let .string(value):
-            return .String(value)
+            return .string(value)
         case let .uint(value):
-            return .Uint(value)
+            return .uint(value)
         case let .int(value):
-            return .Int(value)
+            return .int(value)
         case let .f64(value):
-            return .F64(value)
+            return .double(value)
         case let .counter(value):
-            return .Counter(value)
+            return .counter(value)
         case let .timestamp(value):
-            return .Timestamp(Date(timeIntervalSince1970: Double(value) / 1000))
+            return .timestamp(Date(timeIntervalSince1970: Double(value) / 1000))
         case let .boolean(value):
-            return .Boolean(value)
+            return .bool(value)
         case let .unknown(typeCode, data):
-            return .Unknown(typeCode: typeCode, data: Data(data))
+            return .unknown(typeCode: typeCode, data: Data(data))
         case .null:
-            return .Null
+            return .null
         }
     }
 }
@@ -97,34 +94,34 @@ extension ScalarValue {
     /// equal a copy of itself, and sets of values couldn't find a NaN they contain.
     public static func == (lhs: ScalarValue, rhs: ScalarValue) -> Bool {
         switch (lhs, rhs) {
-        case let (.Bytes(lhs), .Bytes(rhs)): return lhs == rhs
-        case let (.String(lhs), .String(rhs)): return lhs == rhs
-        case let (.Uint(lhs), .Uint(rhs)): return lhs == rhs
-        case let (.Int(lhs), .Int(rhs)): return lhs == rhs
-        case let (.F64(lhs), .F64(rhs)): return lhs == rhs || (lhs.isNaN && rhs.isNaN)
-        case let (.Counter(lhs), .Counter(rhs)): return lhs == rhs
-        case let (.Timestamp(lhs), .Timestamp(rhs)): return lhs == rhs
-        case let (.Boolean(lhs), .Boolean(rhs)): return lhs == rhs
-        case let (.Unknown(lhsType, lhsData), .Unknown(rhsType, rhsData)):
+        case let (.bytes(lhs), .bytes(rhs)): return lhs == rhs
+        case let (.string(lhs), .string(rhs)): return lhs == rhs
+        case let (.uint(lhs), .uint(rhs)): return lhs == rhs
+        case let (.int(lhs), .int(rhs)): return lhs == rhs
+        case let (.double(lhs), .double(rhs)): return lhs == rhs || (lhs.isNaN && rhs.isNaN)
+        case let (.counter(lhs), .counter(rhs)): return lhs == rhs
+        case let (.timestamp(lhs), .timestamp(rhs)): return lhs == rhs
+        case let (.bool(lhs), .bool(rhs)): return lhs == rhs
+        case let (.unknown(lhsType, lhsData), .unknown(rhsType, rhsData)):
             return lhsType == rhsType && lhsData == rhsData
-        case (.Null, .Null): return true
+        case (.null, .null): return true
         default: return false
         }
     }
 
     public func hash(into hasher: inout Hasher) {
         switch self {
-        case let .Bytes(data): hasher.combine(0); hasher.combine(data)
-        case let .String(string): hasher.combine(1); hasher.combine(string)
-        case let .Uint(uint): hasher.combine(2); hasher.combine(uint)
-        case let .Int(int): hasher.combine(3); hasher.combine(int)
+        case let .bytes(data): hasher.combine(0); hasher.combine(data)
+        case let .string(string): hasher.combine(1); hasher.combine(string)
+        case let .uint(uint): hasher.combine(2); hasher.combine(uint)
+        case let .int(int): hasher.combine(3); hasher.combine(int)
         // Every NaN hashes the same, since they're all equal.
-        case let .F64(double): hasher.combine(4); hasher.combine(double.isNaN ? .nan : double)
-        case let .Counter(count): hasher.combine(5); hasher.combine(count)
-        case let .Timestamp(date): hasher.combine(6); hasher.combine(date)
-        case let .Boolean(bool): hasher.combine(7); hasher.combine(bool)
-        case let .Unknown(typeCode, data): hasher.combine(8); hasher.combine(typeCode); hasher.combine(data)
-        case .Null: hasher.combine(9)
+        case let .double(double): hasher.combine(4); hasher.combine(double.isNaN ? .nan : double)
+        case let .counter(count): hasher.combine(5); hasher.combine(count)
+        case let .timestamp(date): hasher.combine(6); hasher.combine(date)
+        case let .bool(bool): hasher.combine(7); hasher.combine(bool)
+        case let .unknown(typeCode, data): hasher.combine(8); hasher.combine(typeCode); hasher.combine(data)
+        case .null: hasher.combine(9)
         }
     }
 }
@@ -132,9 +129,9 @@ extension ScalarValue {
 extension ScalarValue: CustomStringConvertible {
     public var description: String {
         switch self {
-        case let .Boolean(boolValue):
+        case let .bool(boolValue):
             return "Boolean(\(boolValue))"
-        case let .Bytes(data):
+        case let .bytes(data):
             var stringRep = "Data("
             if data.count > 16 {
                 let first16Bytes = data[0 ..< 15]
@@ -143,13 +140,13 @@ extension ScalarValue: CustomStringConvertible {
                 stringRep.append(data.map { Swift.String(format: "%02hhx", $0) }.joined())
             }
             return stringRep.appending(")")
-        case let .String(stringVal):
+        case let .string(stringVal):
             return "String(\(stringVal))"
-        case let .Uint(uintVal):
+        case let .uint(uintVal):
             return "UInt(\(uintVal))"
-        case let .Int(intValue):
+        case let .int(intValue):
             return "Int(\(intValue))"
-        case let .F64(doubleValue):
+        case let .double(doubleValue):
             #if canImport(Darwin)
             if #available(iOS 15.0, macOS 12.0, *) {
                 return "Double(\(doubleValue.formatted(.number.precision(.significantDigits(2)))))"
@@ -160,13 +157,13 @@ extension ScalarValue: CustomStringConvertible {
             // swift-corelibs-foundation lacks `formatted` support
             return "Double(\(doubleValue))"
             #endif
-        case let .Counter(intValue):
+        case let .counter(intValue):
             return "Counter(\(intValue))"
-        case let .Timestamp(intValue):
+        case let .timestamp(intValue):
             return "Timestamp(\(intValue))"
-        case let .Unknown(typeCode: typeCode, data: data):
+        case let .unknown(typeCode: typeCode, data: data):
             return "Unknown(type: \(typeCode), data: \(data.map { Swift.String(format: "%02hhx", $0) }.joined()))"
-        case .Null:
+        case .null:
             return "Null()"
         }
     }

@@ -1,0 +1,252 @@
+import AutomergeUniffi
+import Foundation
+
+/// Reads a document: a ``Snapshot`` reads one version, and a ``Transaction`` reads the version it's making.
+///
+/// Write a function that only reads as an extension of this protocol, so that it works on both:
+///
+/// ```swift
+/// extension DocumentReader where Self: ~Copyable {
+///     func title() throws -> String? {
+///         guard case let .scalar(.string(title)) = try self["title"] else { return nil }
+///         return title
+///     }
+/// }
+/// ```
+///
+/// Reading throws ``AutomergeError/unknownObject`` if the object isn't in the document. Positions in text count in the
+/// document's ``TextEncoding``.
+public protocol DocumentReader: ~Copyable {
+    /// What the package reads from. Only ``Snapshot`` and ``Transaction`` can conform.
+    var source: ReaderSource { get }
+}
+
+/// What a ``DocumentReader`` reads from.
+public struct ReaderSource: Sendable {
+    let core: Doc
+    /// The version to read, or `nil` for the current one with its open transaction.
+    let heads: [[UInt8]]?
+}
+
+extension DocumentReader where Self: ~Copyable {
+    // MARK: Maps
+
+    /// The value at a key, or `nil` if there isn't one. If values conflict, this is the one that every copy picks.
+    public subscript(key: String, in map: MapID = .root) -> Value? {
+        get throws(AutomergeError) {
+            let (core, heads) = (source.core, source.heads)
+            return try engine {
+                if let heads { return try core.getAtInMap(obj: map.bytes, key: key, heads: heads) }
+                return try core.getInMap(obj: map.bytes, key: key)
+            }.map(Value.init(ffi:))
+        }
+    }
+
+    /// Every value at a key, oldest first. The last is the one that the subscript returns.
+    public func candidates(_ key: String, in map: MapID = .root) throws(AutomergeError) -> [Candidate] {
+        let source = source
+        return try engine { try source.core.candidatesInMap(obj: map.bytes, key: key, heads: source.heads) }
+            .map(Candidate.init(ffi:))
+    }
+
+    /// The map's keys, sorted.
+    public func keys(in map: MapID = .root) throws(AutomergeError) -> [String] {
+        try entries(in: map).map(\.key)
+    }
+
+    /// The map's keys and values, sorted by key.
+    public func entries(in map: MapID = .root) throws(AutomergeError) -> [(key: String, value: Value)] {
+        let (core, heads) = (source.core, source.heads)
+        return try engine {
+            try heads.map { try core.mapEntriesAt(obj: map.bytes, heads: $0) } ?? core.mapEntries(obj: map.bytes)
+        }.map { ($0.key, Value(ffi: $0.value)) }
+    }
+
+    // MARK: Lists
+
+    /// The value at a position in a list, or `nil` past its end.
+    public subscript(index: Int, in list: ListID) -> Value? {
+        get throws(AutomergeError) { try element(index, list.bytes) }
+    }
+
+    /// The character at a position in text as a string scalar, a block marker as its map, or `nil` past the end.
+    public subscript(index: Int, in text: TextID) -> Value? {
+        get throws(AutomergeError) { try element(index, text.bytes) }
+    }
+
+    private func element(_ index: Int, _ object: [UInt8]) throws(AutomergeError) -> Value? {
+        let (core, heads) = (source.core, source.heads)
+        let index = try offset(index)
+        return try engine {
+            if let heads { return try core.getAtInList(obj: object, index: index, heads: heads) }
+            return try core.getInList(obj: object, index: index)
+        }.map(Value.init(ffi:))
+    }
+
+    /// Every value at a position in a list, oldest first. The last is the one that the subscript returns.
+    public func candidates(at index: Int, in list: ListID) throws(AutomergeError) -> [Candidate] {
+        let source = source
+        let index = try offset(index)
+        return try engine { try source.core.candidatesInList(obj: list.bytes, index: index, heads: source.heads) }
+            .map(Candidate.init(ffi:))
+    }
+
+    public func values(in list: ListID) throws(AutomergeError) -> [Value] {
+        let (core, heads) = (source.core, source.heads)
+        return try engine {
+            try heads.map { try core.valuesAt(obj: list.bytes, heads: $0) } ?? core.values(obj: list.bytes)
+        }.map(Value.init(ffi:))
+    }
+
+    // MARK: Whole values
+
+    /// The map with everything in it.
+    public func contents(of map: MapID = .root) throws(AutomergeError) -> [String: AutomergeValue] {
+        guard case let .map(fields) = try tree(map.bytes) else { throw .wrongObjectType }
+        return fields
+    }
+
+    /// The list with everything in it.
+    public func contents(of list: ListID) throws(AutomergeError) -> [AutomergeValue] {
+        guard case let .list(values) = try tree(list.bytes) else { throw .wrongObjectType }
+        return values
+    }
+
+    /// The value with everything in it.
+    public func contents(of value: Value) throws(AutomergeError) -> AutomergeValue {
+        switch value {
+        case let .map(id): try tree(id.bytes)
+        case let .list(id): try tree(id.bytes)
+        case let .text(id): try tree(id.bytes)
+        case let .scalar(value): .scalar(value)
+        }
+    }
+
+    private func tree(_ object: [UInt8]) throws(AutomergeError) -> AutomergeValue {
+        let source = source
+        return try AutomergeValue(ffi: engine { try source.core.hydrate(obj: object, heads: source.heads) })
+    }
+
+    // MARK: Any object
+
+    /// The number of keys in the map.
+    public func count(of map: MapID) throws(AutomergeError) -> Int { try length(map.bytes) }
+
+    /// The number of elements in the list, or the length of the text in the document's ``TextEncoding``.
+    public func count<Kind: SequenceObject>(of object: ObjectID<Kind>) throws(AutomergeError) -> Int {
+        try length(object.bytes)
+    }
+
+    private func length(_ object: [UInt8]) throws(AutomergeError) -> Int {
+        let (core, heads) = (source.core, source.heads)
+        // The engine gives an unknown object no length instead of an error.
+        _ = try engine { try core.objectType(obj: object) }
+        return Int(heads.map { core.lengthAt(obj: object, heads: $0) } ?? core.length(obj: object))
+    }
+
+    /// The steps from the root to the object.
+    public func path<Kind>(to object: ObjectID<Kind>) throws(AutomergeError) -> [PathElement] {
+        let core = source.core
+        return try engine { try core.path(obj: object.bytes) }.map(PathElement.init(ffi:))
+    }
+
+    // MARK: Text
+
+    /// The text without its marks. A block marker reads as the object replacement character, `U+FFFC`.
+    public func string(of text: TextID) throws(AutomergeError) -> String {
+        let (core, heads) = (source.core, source.heads)
+        return try engine {
+            try heads.map { try core.textAt(obj: text.bytes, heads: $0) } ?? core.text(obj: text.bytes)
+        }
+    }
+
+    /// The text in runs with the same marks, and its block markers.
+    public func spans(in text: TextID) throws(AutomergeError) -> [Span] {
+        let (core, heads) = (source.core, source.heads)
+        return try engine {
+            try heads.map { try core.spansAt(obj: text.bytes, heads: $0) } ?? core.spans(obj: text.bytes)
+        }.map(Span.init(ffi:))
+    }
+
+    public func marks(in text: TextID) throws(AutomergeError) -> [Mark] {
+        let (core, heads) = (source.core, source.heads)
+        return try engine {
+            try heads.map { try core.marksAt(obj: text.bytes, heads: $0) } ?? core.marks(obj: text.bytes)
+        }.map(Mark.init(ffi:))
+    }
+
+    /// The marks that cover an element, by name.
+    public func marks(at index: Int, in text: TextID) throws(AutomergeError) -> [String: ScalarValue] {
+        let source = source
+        let index = try offset(index)
+        guard index < (try count(of: text)) else { throw .indexOutOfRange }
+        let marks = try engine {
+            try source.core.marksAtIndex(obj: text.bytes, index: index, heads: source.heads)
+        }.map(Mark.init(ffi:))
+        return Dictionary(marks.map { ($0.name, $0.value) }) { $1 }
+    }
+
+    /// The fields of the block marker at a position, or `nil` if there's a character there.
+    public func block(at index: Int, in text: TextID) throws(AutomergeError) -> [String: AutomergeValue]? {
+        let (core, heads) = (source.core, source.heads)
+        let index = try offset(index)
+        return try engine {
+            if let heads { return try core.getBlockAt(obj: text.bytes, index: index, heads: heads) }
+            return try core.getBlock(obj: text.bytes, index: index)
+        }?.mapValues(AutomergeValue.init(ffi:))
+    }
+
+    // MARK: Positions that survive edits
+
+    /// A cursor that stays with the element at a position as others edit around it.
+    ///
+    /// - Parameter bias: Where the cursor goes if its element is deleted: to the element before or after it.
+    public func cursor<Kind: SequenceObject>(
+        at index: Int, in object: ObjectID<Kind>, bias: CursorBias = .after
+    ) throws(AutomergeError) -> Cursor {
+        let (core, heads) = (source.core, source.heads)
+        let index = try offset(index)
+        return try Cursor(bytes: engine {
+            try heads.map {
+                try core.cursorAt(obj: object.bytes, position: index, heads: $0, moveCursor: bias.toFfi())
+            } ?? core.cursor(obj: object.bytes, position: index, moveCursor: bias.toFfi())
+        })
+    }
+
+    /// Where the cursor is now.
+    public func position<Kind: SequenceObject>(
+        of cursor: Cursor, in object: ObjectID<Kind>
+    ) throws(AutomergeError) -> Int {
+        let (core, heads) = (source.core, source.heads)
+        return try Int(engine {
+            try heads.map { try core.cursorPositionAt(obj: object.bytes, cursor: cursor.bytes, heads: $0) }
+                ?? core.cursorPosition(obj: object.bytes, cursor: cursor.bytes)
+        })
+    }
+
+    /// The IDs of the elements in a range, which is cut to the object's length.
+    ///
+    /// Each Unicode scalar and block marker in text is an element.
+    public func elementIDs<Kind: SequenceObject>(
+        _ range: Range<Int>, in object: ObjectID<Kind>
+    ) throws(AutomergeError) -> [ElementID] {
+        let (core, heads) = (source.core, source.heads)
+        let (start, end) = try (offset(range.lowerBound), offset(range.upperBound))
+        return try engine {
+            try heads.map { try core.elementIdsAt(obj: object.bytes, start: start, end: end, heads: $0) }
+                ?? core.elementIds(obj: object.bytes, start: start, end: end)
+        }.map(ElementID.init(ffi:))
+    }
+
+    /// Where the element is, or `nil` if the object doesn't have it in this version.
+    public func position<Kind: SequenceObject>(
+        of element: ElementID, in object: ObjectID<Kind>
+    ) throws(AutomergeError) -> Int? {
+        let (core, heads) = (source.core, source.heads)
+        let id = element.toFfi()
+        return try engine {
+            if let heads { return try core.elementPositionAt(obj: object.bytes, id: id, heads: heads) }
+            return try core.elementPosition(obj: object.bytes, id: id)
+        }.map { Int($0) }
+    }
+}

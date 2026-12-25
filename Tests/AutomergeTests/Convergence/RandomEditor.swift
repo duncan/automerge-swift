@@ -44,7 +44,7 @@ struct SeededGenerator: RandomNumberGenerator {
     }
 }
 
-/// Makes random, valid edits to documents: puts, inserts, deletes, increments, splices and marks,
+/// Makes random, valid edits to documents: sets, inserts, removals, increments, replacements and marks,
 /// on maps, lists and text anywhere in the document. Keys are drawn from a small pool so that
 /// replicas editing concurrently often touch the same keys and elements.
 struct RandomEditor {
@@ -63,147 +63,155 @@ struct RandomEditor {
     static let strings = ["", "x", "hello", "🇬🇧", "👨‍👨‍👧‍👦", "e\u{301}", "line\nbreak"]
     static let markNames = ["bold", "link", "comment"]
 
-    mutating func edit(_ doc: Document, as name: String) throws {
+    /// The kinds of object an edit can create.
+    private enum ObjectKind { case map, list, text }
+
+    mutating func edit(_ doc: inout Transaction, as name: String) throws {
         let objects = try Self.objects(in: doc)
-        let (obj, type) = random.pick(objects)
         let canCreate = objects.count < maxObjects
-        switch type {
-        case .Map: try editMap(obj, in: doc, as: name, canCreate: canCreate)
-        case .List: try editList(obj, in: doc, as: name, canCreate: canCreate)
-        case .Text: try editText(obj, in: doc, as: name)
+        switch random.pick(objects) {
+        case let .map(map): try editMap(map, in: &doc, as: name, canCreate: canCreate)
+        case let .list(list): try editList(list, in: &doc, as: name, canCreate: canCreate)
+        case let .text(text): try editText(text, in: &doc, as: name)
+        case .scalar: break
         }
     }
 
-    private mutating func editMap(_ obj: ObjId, in doc: Document, as name: String, canCreate: Bool) throws {
+    private mutating func editMap(
+        _ map: MapID, in doc: inout Transaction, as name: String, canCreate: Bool
+    ) throws {
         let key = random.pick(Self.keys)
-        let existing = try doc.get(obj: obj, key: key)
+        let existing = try doc[key, in: map]
         switch random.below(10) {
         case 0 ..< 4:
             let value = randomScalar()
-            log.append("\(name): put \(obj)[\(key)] = \(value)")
-            try doc.put(obj: obj, key: key, value: value)
+            log.append("\(name): set \(map)[\(key)] = \(value)")
+            try doc.set(key, to: .scalar(value), in: map)
         case 4 ..< 6 where canCreate:
-            let type = randomObjectType()
-            log.append("\(name): putObject \(obj)[\(key)] = \(type)")
-            _ = try doc.putObject(obj: obj, key: key, ty: type)
+            let kind = randomObjectKind()
+            log.append("\(name): make \(map)[\(key)] = \(kind)")
+            switch kind {
+            case .map: _ = try doc.makeMap(key, in: map)
+            case .list: _ = try doc.makeList(key, in: map)
+            case .text: _ = try doc.makeText(key, in: map)
+            }
         case 6 ..< 8 where existing != nil:
-            log.append("\(name): delete \(obj)[\(key)]")
-            try doc.delete(obj: obj, key: key)
+            log.append("\(name): remove \(map)[\(key)]")
+            try doc.remove(key, from: map)
         default:
-            if case .Scalar(.Counter) = existing {
+            if case .scalar(.counter) = existing {
                 let amount = Int64(random.below(21)) - 10
-                log.append("\(name): increment \(obj)[\(key)] by \(amount)")
-                try doc.increment(obj: obj, key: key, by: amount)
+                log.append("\(name): increment \(map)[\(key)] by \(amount)")
+                try doc.increment(key, by: amount, in: map)
             } else {
-                log.append("\(name): put \(obj)[\(key)] = counter 0")
-                try doc.put(obj: obj, key: key, value: .Counter(0))
+                log.append("\(name): set \(map)[\(key)] = counter 0")
+                try doc.set(key, to: .counter(0), in: map)
             }
         }
     }
 
-    private mutating func editList(_ obj: ObjId, in doc: Document, as name: String, canCreate: Bool) throws {
-        let length = Int(doc.length(obj: obj))
-        let index = UInt64(random.below(length + 1))
+    private mutating func editList(
+        _ list: ListID, in doc: inout Transaction, as name: String, canCreate: Bool
+    ) throws {
+        let length = try doc.count(of: list)
+        let index = random.below(length + 1)
         switch random.below(10) {
         case 0 ..< 3:
             let value = randomScalar()
-            log.append("\(name): insert \(obj)[\(index)] = \(value)")
-            try doc.insert(obj: obj, index: index, value: value)
+            log.append("\(name): insert \(list)[\(index)] = \(value)")
+            try doc.insert(.scalar(value), at: index, in: list)
         case 3 ..< 5 where canCreate:
-            let type = randomObjectType()
-            log.append("\(name): insertObject \(obj)[\(index)] = \(type)")
-            _ = try doc.insertObject(obj: obj, index: index, ty: type)
+            let kind = randomObjectKind()
+            log.append("\(name): insert \(list)[\(index)] = \(kind)")
+            switch kind {
+            case .map: _ = try doc.insertMap(at: index, in: list)
+            case .list: _ = try doc.insertList(at: index, in: list)
+            case .text: _ = try doc.insertText(at: index, in: list)
+            }
         case 5 ..< 7 where length > 0:
-            let index = UInt64(random.below(length))
+            let index = random.below(length)
             let value = randomScalar()
-            log.append("\(name): put \(obj)[\(index)] = \(value)")
-            try doc.put(obj: obj, index: index, value: value)
+            log.append("\(name): set \(list)[\(index)] = \(value)")
+            try doc.set(index, to: .scalar(value), in: list)
         case 7 where length > 0:
-            let index = UInt64(random.below(length))
-            log.append("\(name): delete \(obj)[\(index)]")
-            try doc.delete(obj: obj, index: index)
+            let index = random.below(length)
+            log.append("\(name): remove \(list)[\(index)]")
+            try doc.remove(at: index, from: list)
         case 8 where length > 0:
-            let index = UInt64(random.below(length))
-            if case .Scalar(.Counter) = try doc.get(obj: obj, index: index) {
-                log.append("\(name): increment \(obj)[\(index)] by 1")
-                try doc.increment(obj: obj, index: index, by: 1)
+            let index = random.below(length)
+            if case .scalar(.counter) = try doc[index, in: list] {
+                log.append("\(name): increment \(list)[\(index)] by 1")
+                try doc.increment(at: index, in: list)
             } else {
-                log.append("\(name): put \(obj)[\(index)] = counter 1")
-                try doc.put(obj: obj, index: index, value: .Counter(1))
+                log.append("\(name): set \(list)[\(index)] = counter 1")
+                try doc.set(index, to: .counter(1), in: list)
             }
         default:
-            let delete = random.below(min(3, length - Int(index)) + 1)
+            let delete = random.below(min(3, length - index) + 1)
             let values = (0 ..< random.below(3)).map { _ in randomScalar() }
-            log.append("\(name): splice \(obj)[\(index)] delete \(delete) insert \(values)")
-            try doc.splice(obj: obj, start: index, delete: Int64(delete), values: values)
+            log.append("\(name): replace \(list)[\(index)] delete \(delete) insert \(values)")
+            try doc.replace(index ..< index + delete, with: values, in: list)
         }
     }
 
-    private mutating func editText(_ obj: ObjId, in doc: Document, as name: String) throws {
-        let length = Int(doc.length(obj: obj))
+    private mutating func editText(_ text: TextID, in doc: inout Transaction, as name: String) throws {
+        let length = try doc.count(of: text)
         switch random.below(10) {
         case 0 ..< 5:
             let start = random.below(length + 1)
             let delete = random.below(min(3, length - start) + 1)
             let value = random.pick(Self.strings)
-            log.append("\(name): spliceText \(obj)[\(start)] delete \(delete) insert \(value.debugDescription)")
-            try doc.spliceText(obj: obj, start: UInt64(start), delete: Int64(delete), value: value)
+            log.append("\(name): replace \(text)[\(start)] delete \(delete) insert \(value.debugDescription)")
+            try doc.replace(start ..< start + delete, with: value, in: text)
         case 5 ..< 8 where length > 0:
             let start = random.below(length)
             let end = start + 1 + random.below(length - start)
             let markName = random.pick(Self.markNames)
-            let expand = random.pick([ExpandMark.none, .before, .after, .both])
-            let value: ScalarValue = random.chance(20) ? .Null : random.pick([.Boolean(true), .String("v")])
-            log.append("\(name): mark \(obj)[\(start)..<\(end)] \(markName) = \(value) expand \(expand)")
-            try doc.mark(
-                obj: obj,
-                start: UInt64(start),
-                end: UInt64(end),
-                expand: expand,
-                name: markName,
-                value: value
-            )
+            let expand = random.pick([MarkExpansion.none, .before, .after, .both])
+            let value: ScalarValue = random.chance(20) ? .null : random.pick([.bool(true), .string("v")])
+            log.append("\(name): mark \(text)[\(start)..<\(end)] \(markName) = \(value) expand \(expand)")
+            try doc.mark(start ..< end, markName, value, expand: expand, in: text)
         default:
             let value = random.pick(Self.strings) + random.pick(Self.strings)
-            log.append("\(name): updateText \(obj) = \(value.debugDescription)")
-            try doc.updateText(obj: obj, value: value)
+            log.append("\(name): update \(text) = \(value.debugDescription)")
+            try doc.update(text, to: value)
         }
     }
 
     private mutating func randomScalar() -> ScalarValue {
         switch random.below(10) {
-        case 0: return .String(random.pick(Self.strings))
-        case 1: return .Int(random.pick([0, -1, 42, .min, .max]))
-        case 2: return .Uint(random.pick([0, 7, .max]))
-        case 3: return .F64(random.pick([0.5, -0.0, .infinity, 1e-300]))
-        case 4: return .Boolean(random.chance(50))
-        case 5: return .Null
-        case 6: return .Bytes(Data((0 ..< random.below(4)).map { _ in UInt8(random.below(256)) }))
-        case 7: return .Timestamp(Date(timeIntervalSince1970: TimeInterval(random.below(2_000_000_000))))
-        case 8: return .Counter(Int64(random.below(10)))
-        default: return .String("s\(random.below(100))")
+        case 0: return .string(random.pick(Self.strings))
+        case 1: return .int(random.pick([0, -1, 42, .min, .max]))
+        case 2: return .uint(random.pick([0, 7, .max]))
+        case 3: return .double(random.pick([0.5, -0.0, .infinity, 1e-300]))
+        case 4: return .bool(random.chance(50))
+        case 5: return .null
+        case 6: return .bytes(Data((0 ..< random.below(4)).map { _ in UInt8(random.below(256)) }))
+        case 7: return .timestamp(Date(timeIntervalSince1970: TimeInterval(random.below(2_000_000_000))))
+        case 8: return .counter(Int64(random.below(10)))
+        default: return .string("s\(random.below(100))")
         }
     }
 
-    private mutating func randomObjectType() -> ObjType {
-        random.pick([.Map, .List, .Text])
+    private mutating func randomObjectKind() -> ObjectKind {
+        random.pick([.map, .list, .text])
     }
 
     /// Every object in the document, root first, in a deterministic order.
-    static func objects(in doc: Document) throws -> [(ObjId, ObjType)] {
-        var result: [(ObjId, ObjType)] = [(.ROOT, .Map)]
+    static func objects(in doc: borrowing Transaction) throws -> [Value] {
+        var result: [Value] = [.map(.root)]
         var index = 0
         while index < result.count {
-            let (obj, type) = result[index]
-            index += 1
             let children: [Value]
-            switch type {
-            case .Map: children = try doc.mapEntries(obj: obj).map(\.1)
-            case .List: children = try doc.values(obj: obj)
-            case .Text: children = []
+            switch result[index] {
+            case let .map(map): children = try doc.entries(in: map).map(\.value)
+            case let .list(list): children = try doc.values(in: list)
+            case .text, .scalar: children = []
             }
-            for case let .Object(child, childType) in children {
-                result.append((child, childType))
+            index += 1
+            for child in children {
+                if case .scalar = child { continue }
+                result.append(child)
             }
         }
         return result

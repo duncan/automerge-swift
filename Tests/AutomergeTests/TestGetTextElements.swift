@@ -1,83 +1,55 @@
 @testable import Automerge
 import XCTest
 
-/// Asserts that an expression throws the document error for the wrong object type.
-private func assertThrowsWrongObjectType<T>(
-    _ expression: @autoclosure () throws -> T,
-    file: StaticString = #filePath,
-    line: UInt = #line
-) {
-    XCTAssertThrowsError(try expression(), file: file, line: line) { error in
-        guard let docError = error as? DocError, case .WrongObjectType = docError.inner else {
-            return XCTFail("Expected WrongObjectType, got \(error)", file: file, line: line)
-        }
-    }
-}
-
 class GetTextElementsTestCase: XCTestCase {
     func testGetTextElements() throws {
         let doc = Document()
-        let text = try doc.putObject(obj: ObjId.ROOT, key: "text", ty: .Text)
-        try doc.spliceText(obj: text, start: 0, delete: 0, value: "hé😀")
+        let text = try doc.change { try $0.makeText("text") }.result
+        try doc.change { try $0.insert("hé😀", at: 0, in: text) }
 
-        XCTAssertEqual(try doc.get(obj: text, index: 0), .Scalar(.String("h")))
-        XCTAssertEqual(try doc.get(obj: text, index: 1), .Scalar(.String("é")))
-        XCTAssertEqual(try doc.get(obj: text, index: 2), .Scalar(.String("😀")))
-        XCTAssertNil(try doc.get(obj: text, index: 3))
-        XCTAssertEqual(try doc.getAll(obj: text, index: 2), [.Scalar(.String("😀"))])
+        XCTAssertEqual(try doc.snapshot[0, in: text], .scalar(.string("h")))
+        XCTAssertEqual(try doc.snapshot[1, in: text], .scalar(.string("é")))
+        XCTAssertEqual(try doc.snapshot[2, in: text], .scalar(.string("😀")))
+        XCTAssertNil(try doc.snapshot[3, in: text])
     }
 
     func testGetTextElementsCountInTheTextEncoding() throws {
         let doc = Document(textEncoding: .utf16)
-        let text = try doc.putObject(obj: ObjId.ROOT, key: "text", ty: .Text)
-        try doc.spliceText(obj: text, start: 0, delete: 0, value: "a😀b")
+        let text = try doc.change { try $0.makeText("text") }.result
+        try doc.change { try $0.insert("a😀b", at: 0, in: text) }
 
-        XCTAssertEqual(try doc.get(obj: text, index: 0), .Scalar(.String("a")))
+        XCTAssertEqual(try doc.snapshot[0, in: text], .scalar(.string("a")))
         // Both halves of the surrogate pair return the whole character.
-        XCTAssertEqual(try doc.get(obj: text, index: 1), .Scalar(.String("😀")))
-        XCTAssertEqual(try doc.get(obj: text, index: 2), .Scalar(.String("😀")))
-        XCTAssertEqual(try doc.get(obj: text, index: 3), .Scalar(.String("b")))
-        XCTAssertNil(try doc.get(obj: text, index: 4))
+        XCTAssertEqual(try doc.snapshot[1, in: text], .scalar(.string("😀")))
+        XCTAssertEqual(try doc.snapshot[2, in: text], .scalar(.string("😀")))
+        XCTAssertEqual(try doc.snapshot[3, in: text], .scalar(.string("b")))
+        XCTAssertNil(try doc.snapshot[4, in: text])
     }
 
     func testGetTextElementsAtHeads() throws {
         let doc = Document()
-        let text = try doc.putObject(obj: ObjId.ROOT, key: "text", ty: .Text)
-        try doc.spliceText(obj: text, start: 0, delete: 0, value: "abc")
-        let heads = doc.heads()
-        try doc.spliceText(obj: text, start: 0, delete: 1, value: "x")
+        let text = try doc.change { try $0.makeText("text") }.result
+        try doc.change { try $0.insert("abc", at: 0, in: text) }
+        let heads = doc.heads
+        try doc.change { try $0.replace(0..<1, with: "x", in: text) }
 
-        XCTAssertEqual(try doc.get(obj: text, index: 0), .Scalar(.String("x")))
-        XCTAssertEqual(try doc.getAt(obj: text, index: 0, heads: heads), .Scalar(.String("a")))
-        XCTAssertEqual(try doc.getAllAt(obj: text, index: 0, heads: heads), [.Scalar(.String("a"))])
-    }
-
-    func testGetByIndexStillRefusesMaps() throws {
-        let doc = Document()
-        let map = try doc.putObject(obj: ObjId.ROOT, key: "map", ty: .Map)
-        try doc.put(obj: map, key: "a", value: .String("b"))
-        let heads = doc.heads()
-
-        assertThrowsWrongObjectType(try doc.get(obj: map, index: 0))
-        assertThrowsWrongObjectType(try doc.getAll(obj: map, index: 0))
-        assertThrowsWrongObjectType(try doc.getAt(obj: map, index: 0, heads: heads))
-        assertThrowsWrongObjectType(try doc.getAllAt(obj: map, index: 0, heads: heads))
+        XCTAssertEqual(try doc.snapshot[0, in: text], .scalar(.string("x")))
+        XCTAssertEqual(try doc.snapshot(at: heads)[0, in: text], .scalar(.string("a")))
     }
 
     func testGetBlockMarker() throws {
         let doc = Document(textEncoding: .utf16)
-        let text = try doc.putObject(obj: ObjId.ROOT, key: "text", ty: .Text)
-        try doc.spliceText(obj: text, start: 0, delete: 0, value: "😀ab")
-        let block = try doc.splitBlock(obj: text, index: 2, block: [
-            "type": .scalar(.String("heading")), "parents": .array([]), "attrs": .dict([:]),
-        ])
-        let heads = doc.heads()
-        try doc.put(obj: block, key: "type", value: .String("paragraph"))
+        let text = try doc.change { try $0.makeText("text") }.result
+        try doc.change { try $0.insert("😀ab", at: 0, in: text) }
+        let block = try doc.change { try $0.insertBlock([
+            "type": .scalar(.string("heading")), "parents": .list([]), "attrs": .map([:]),
+        ], at: 2, in: text) }.result
+        let heads = doc.heads
+        try doc.change { try $0.set("type", to: .string("paragraph"), in: block) }
 
-        XCTAssertEqual(try doc.get(obj: text, index: 2), .Object(block, .Map))
-        XCTAssertEqual(try doc.getAll(obj: text, index: 2), [.Object(block, .Map)])
-        XCTAssertEqual(try doc.getAt(obj: text, index: 2, heads: heads), .Object(block, .Map))
-        XCTAssertEqual(try doc.get(obj: block, key: "type"), .Scalar(.String("paragraph")))
-        XCTAssertEqual(try doc.get(obj: text, index: 3), .Scalar(.String("a")))
+        XCTAssertEqual(try doc.snapshot[2, in: text], .map(block))
+        XCTAssertEqual(try doc.snapshot(at: heads)[2, in: text], .map(block))
+        XCTAssertEqual(try doc.snapshot["type", in: block], .scalar(.string("paragraph")))
+        XCTAssertEqual(try doc.snapshot[3, in: text], .scalar(.string("a")))
     }
 }

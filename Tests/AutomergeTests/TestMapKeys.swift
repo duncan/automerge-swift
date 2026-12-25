@@ -2,24 +2,24 @@ import Automerge
 import XCTest
 
 class MapKeysTests: XCTestCase {
-    func testMapKeys() {
+    func testMapKeys() throws {
         let doc = Document()
-        try! doc.put(obj: ObjId.ROOT, key: "key1", value: .String("one"))
-        try! doc.put(obj: ObjId.ROOT, key: "key2", value: .String("two"))
+        try! doc.change { try $0.set("key1", to: .string("one")) }
+        try! doc.change { try $0.set("key2", to: .string("two")) }
 
-        let keys = doc.keys(obj: ObjId.ROOT)
+        let keys = try doc.snapshot.keys()
         XCTAssertEqual(keys, ["key1", "key2"])
     }
 
-    func testMapKeysAt() {
+    func testMapKeysAt() throws {
         let doc = Document()
-        try! doc.put(obj: ObjId.ROOT, key: "key1", value: .String("one"))
-        try! doc.put(obj: ObjId.ROOT, key: "key2", value: .String("two"))
+        try! doc.change { try $0.set("key1", to: .string("one")) }
+        try! doc.change { try $0.set("key2", to: .string("two")) }
 
-        let heads = doc.heads()
+        let heads = doc.heads
 
-        try! doc.put(obj: ObjId.ROOT, key: "key3", value: .String("two"))
-        let keys = doc.keysAt(obj: ObjId.ROOT, heads: heads)
+        try! doc.change { try $0.set("key3", to: .string("two")) }
+        let keys = try doc.snapshot(at: heads).keys()
         XCTAssertEqual(keys, ["key1", "key2"])
     }
 }

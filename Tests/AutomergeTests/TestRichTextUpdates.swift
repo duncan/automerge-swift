@@ -1,13 +1,13 @@
 @testable import Automerge
 import XCTest
 
-private let bold: [String: ScalarValue] = ["bold": .Boolean(true)]
+private let bold: [String: ScalarValue] = ["bold": .bool(true)]
 
 class RichTextUpdatesTestCase: XCTestCase {
-    private func textDocument(_ contents: String = "") throws -> (Document, ObjId) {
+    private func textDocument(_ contents: String = "") throws -> (Document, TextID) {
         let doc = Document()
-        let text = try doc.putObject(obj: ObjId.ROOT, key: "text", ty: .Text)
-        try doc.spliceText(obj: text, start: 0, delete: 0, value: contents)
+        let text = try doc.change { try $0.makeText("text") }.result
+        try doc.change { try $0.insert(contents, at: 0, in: text) }
         return (doc, text)
     }
 
@@ -17,7 +17,7 @@ class RichTextUpdatesTestCase: XCTestCase {
         line: UInt = #line
     ) {
         XCTAssertThrowsError(try expression(), file: file, line: line) { error in
-            XCTAssertTrue(error is DocError, "Expected a DocError, got \(error)", file: file, line: line)
+            XCTAssertTrue(error is AutomergeError, "Expected a AutomergeError, got \(error)", file: file, line: line)
         }
     }
 
@@ -25,10 +25,10 @@ class RichTextUpdatesTestCase: XCTestCase {
 
     func testUnmarkRemovesAMarkFromPartOfItsRange() throws {
         let (doc, text) = try textDocument("abcdefghij")
-        try doc.mark(obj: text, start: 0, end: 10, expand: .after, name: "bold", value: .Boolean(true))
-        try doc.unmark(obj: text, start: 4, end: 10, expand: .none, name: "bold")
+        try doc.change { try $0.mark(0..<10, "bold", .bool(true), expand: .after, in: text) }
+        try doc.change { try $0.unmark(4..<10, "bold", expand: .none, in: text) }
 
-        XCTAssertEqual(try doc.spans(obj: text), [
+        XCTAssertEqual(try doc.snapshot.spans(in: text), [
             .text("abcd", marks: bold),
             .text("efghij", marks: [:]),
         ])
@@ -36,10 +36,10 @@ class RichTextUpdatesTestCase: XCTestCase {
 
     func testUnmarkInTheMiddleSplitsTheMark() throws {
         let (doc, text) = try textDocument("abcdefghij")
-        try doc.mark(obj: text, start: 0, end: 10, expand: .after, name: "bold", value: .Boolean(true))
-        try doc.unmark(obj: text, start: 3, end: 6, expand: .none, name: "bold")
+        try doc.change { try $0.mark(0..<10, "bold", .bool(true), expand: .after, in: text) }
+        try doc.change { try $0.unmark(3..<6, "bold", expand: .none, in: text) }
 
-        XCTAssertEqual(try doc.spans(obj: text), [
+        XCTAssertEqual(try doc.snapshot.spans(in: text), [
             .text("abc", marks: bold),
             .text("def", marks: [:]),
             .text("ghij", marks: bold),
@@ -48,20 +48,20 @@ class RichTextUpdatesTestCase: XCTestCase {
 
     func testUnmarkLeavesOtherMarksAlone() throws {
         let (doc, text) = try textDocument("abcdef")
-        try doc.mark(obj: text, start: 0, end: 6, expand: .after, name: "bold", value: .Boolean(true))
-        try doc.mark(obj: text, start: 0, end: 6, expand: .after, name: "italic", value: .Boolean(true))
-        try doc.unmark(obj: text, start: 0, end: 6, expand: .none, name: "italic")
+        try doc.change { try $0.mark(0..<6, "bold", .bool(true), expand: .after, in: text) }
+        try doc.change { try $0.mark(0..<6, "italic", .bool(true), expand: .after, in: text) }
+        try doc.change { try $0.unmark(0..<6, "italic", expand: .none, in: text) }
 
-        XCTAssertEqual(try doc.spans(obj: text), [.text("abcdef", marks: bold)])
+        XCTAssertEqual(try doc.snapshot.spans(in: text), [.text("abcdef", marks: bold)])
     }
 
     func testUnmarkingTextWithoutTheMarkChangesNothing() throws {
         let (doc, text) = try textDocument("abcdef")
-        try doc.mark(obj: text, start: 0, end: 3, expand: .none, name: "bold", value: .Boolean(true))
-        try doc.unmark(obj: text, start: 3, end: 6, expand: .none, name: "bold")
-        try doc.unmark(obj: text, start: 0, end: 6, expand: .none, name: "italic")
+        try doc.change { try $0.mark(0..<3, "bold", .bool(true), expand: .none, in: text) }
+        try doc.change { try $0.unmark(3..<6, "bold", expand: .none, in: text) }
+        try doc.change { try $0.unmark(0..<6, "italic", expand: .none, in: text) }
 
-        XCTAssertEqual(try doc.spans(obj: text), [
+        XCTAssertEqual(try doc.snapshot.spans(in: text), [
             .text("abc", marks: bold),
             .text("def", marks: [:]),
         ])
@@ -69,114 +69,107 @@ class RichTextUpdatesTestCase: XCTestCase {
 
     func testUnmarkMergesWithAPeersEdits() throws {
         let (doc, text) = try textDocument("abcdef")
-        try doc.mark(obj: text, start: 0, end: 6, expand: .after, name: "bold", value: .Boolean(true))
+        try doc.change { try $0.mark(0..<6, "bold", .bool(true), expand: .after, in: text) }
 
-        let peer = doc.fork()
-        try peer.spliceText(obj: text, start: 0, delete: 0, value: "X")
-        try doc.unmark(obj: text, start: 3, end: 6, expand: .none, name: "bold")
-        try doc.merge(other: peer)
+        let peer = doc.snapshot.fork()
+        try peer.change { try $0.insert("X", at: 0, in: text) }
+        try doc.change { try $0.unmark(3..<6, "bold", expand: .none, in: text) }
+        try doc.merge(peer.snapshot)
 
-        XCTAssertEqual(try doc.text(obj: text), "Xabcdef")
-        XCTAssertEqual(try doc.marks(obj: text).map(\.name), ["bold"])
-        XCTAssertEqual(try doc.marks(obj: text).first?.end, 4)
+        XCTAssertEqual(try doc.snapshot.string(of: text), "Xabcdef")
+        XCTAssertEqual(try doc.snapshot.marks(in: text).map(\.name), ["bold"])
+        XCTAssertEqual(try doc.snapshot.marks(in: text).first?.range.upperBound, 4)
     }
 
     func testUnmarkRejectsARangeOutOfBounds() throws {
         let (doc, text) = try textDocument("abc")
-        try doc.mark(obj: text, start: 0, end: 3, expand: .none, name: "bold", value: .Boolean(true))
-        assertThrowsDocError(try doc.unmark(obj: text, start: 0, end: 4, expand: .none, name: "bold"))
-        assertThrowsDocError(try doc.unmark(obj: text, start: 4, end: 4, expand: .none, name: "bold"))
-        assertThrowsDocError(try doc.unmark(obj: text, start: 0, end: .max, expand: .none, name: "bold"))
-        XCTAssertEqual(try doc.spans(obj: text), [.text("abc", marks: bold)], "A rejected unmark changes nothing")
-    }
-
-    func testUnmarkRejectsObjectsOtherThanText() throws {
-        let doc = Document()
-        let list = try doc.putObject(obj: ObjId.ROOT, key: "list", ty: .List)
-        assertThrowsDocError(try doc.unmark(obj: list, start: 0, end: 0, expand: .none, name: "bold"))
-        assertThrowsDocError(try doc.unmark(obj: ObjId.ROOT, start: 0, end: 0, expand: .none, name: "bold"))
+        try doc.change { try $0.mark(0..<3, "bold", .bool(true), expand: .none, in: text) }
+        assertThrowsDocError(try doc.change { try $0.unmark(0..<4, "bold", expand: .none, in: text) })
+        assertThrowsDocError(try doc.change { try $0.unmark(4..<4, "bold", expand: .none, in: text) })
+        assertThrowsDocError(try doc.change { try $0.unmark(0..<(.max), "bold", expand: .none, in: text) })
+        XCTAssertEqual(try doc.snapshot.spans(in: text), [.text("abc", marks: bold)], "A rejected unmark changes nothing")
     }
 
     // MARK: Moving cursors
 
     func testCursorsMoveToTheChosenSideWhenTheirElementIsDeleted() throws {
         let (doc, text) = try textDocument("ABC")
-        let after = try doc.cursor(obj: text, position: 1, move: .after)
-        let before = try doc.cursor(obj: text, position: 1, move: .before)
-        XCTAssertEqual(try doc.position(obj: text, cursor: after), 1)
-        XCTAssertEqual(try doc.position(obj: text, cursor: before), 1)
+        let after = try doc.snapshot.cursor(at: 1, in: text, bias: .after)
+        let before = try doc.snapshot.cursor(at: 1, in: text, bias: .before)
+        XCTAssertEqual(try doc.snapshot.position(of: after, in: text), 1)
+        XCTAssertEqual(try doc.snapshot.position(of: before, in: text), 1)
 
-        try doc.spliceText(obj: text, start: 1, delete: 1)
-        XCTAssertEqual(try doc.text(obj: text), "AC")
-        XCTAssertEqual(try doc.position(obj: text, cursor: after), 1, "An after cursor moves to C")
-        XCTAssertEqual(try doc.position(obj: text, cursor: before), 0, "A before cursor moves to A")
+        try doc.change { try $0.replace(1..<2, in: text) }
+        XCTAssertEqual(try doc.snapshot.string(of: text), "AC")
+        XCTAssertEqual(try doc.snapshot.position(of: after, in: text), 1, "An after cursor moves to C")
+        XCTAssertEqual(try doc.snapshot.position(of: before, in: text), 0, "A before cursor moves to A")
     }
 
     func testTheDefaultCursorMovesAfter() throws {
         let (doc, text) = try textDocument("ABC")
-        let cursor = try doc.cursor(obj: text, position: 1)
-        try doc.spliceText(obj: text, start: 1, delete: 1)
-        XCTAssertEqual(try doc.position(obj: text, cursor: cursor), 1)
+        let cursor = try doc.snapshot.cursor(at: 1, in: text)
+        try doc.change { try $0.replace(1..<2, in: text) }
+        XCTAssertEqual(try doc.snapshot.position(of: cursor, in: text), 1)
     }
 
     func testCursorsFollowTheirElementWhileItExists() throws {
         let (doc, text) = try textDocument("ABC")
-        let after = try doc.cursor(obj: text, position: 1, move: .after)
-        let before = try doc.cursor(obj: text, position: 1, move: .before)
+        let after = try doc.snapshot.cursor(at: 1, in: text, bias: .after)
+        let before = try doc.snapshot.cursor(at: 1, in: text, bias: .before)
 
-        try doc.spliceText(obj: text, start: 0, delete: 0, value: "ZZ")
-        XCTAssertEqual(try doc.position(obj: text, cursor: after), 3)
-        XCTAssertEqual(try doc.position(obj: text, cursor: before), 3)
+        try doc.change { try $0.insert("ZZ", at: 0, in: text) }
+        XCTAssertEqual(try doc.snapshot.position(of: after, in: text), 3)
+        XCTAssertEqual(try doc.snapshot.position(of: before, in: text), 3)
     }
 
     func testCursorsWithNoNeighbourGoToTheEnds() throws {
         let (doc, text) = try textDocument("ABC")
-        let after = try doc.cursor(obj: text, position: 1, move: .after)
-        let before = try doc.cursor(obj: text, position: 1, move: .before)
+        let after = try doc.snapshot.cursor(at: 1, in: text, bias: .after)
+        let before = try doc.snapshot.cursor(at: 1, in: text, bias: .before)
 
-        try doc.spliceText(obj: text, start: 0, delete: 3)
-        try doc.spliceText(obj: text, start: 0, delete: 0, value: "new")
-        XCTAssertEqual(try doc.position(obj: text, cursor: after), 3, "No later element is left, so it's at the end")
-        XCTAssertEqual(try doc.position(obj: text, cursor: before), 0, "No earlier element is left, so it's at the start")
+        try doc.change { try $0.replace(0..<3, in: text) }
+        try doc.change { try $0.insert("new", at: 0, in: text) }
+        XCTAssertEqual(try doc.snapshot.position(of: after, in: text), 3, "No later element is left, so it's at the end")
+        XCTAssertEqual(try doc.snapshot.position(of: before, in: text), 0, "No earlier element is left, so it's at the start")
     }
 
     func testACursorAtTheEndStaysAtTheEnd() throws {
         let (doc, text) = try textDocument("ABC")
-        let before = try doc.cursor(obj: text, position: 3, move: .before)
-        let after = try doc.cursor(obj: text, position: 3, move: .after)
+        let before = try doc.snapshot.cursor(at: 3, in: text, bias: .before)
+        let after = try doc.snapshot.cursor(at: 3, in: text, bias: .after)
 
-        try doc.spliceText(obj: text, start: 3, delete: 0, value: "DEF")
-        XCTAssertEqual(try doc.position(obj: text, cursor: before), 6)
-        XCTAssertEqual(try doc.position(obj: text, cursor: after), 6)
+        try doc.change { try $0.insert("DEF", at: 3, in: text) }
+        XCTAssertEqual(try doc.snapshot.position(of: before, in: text), 6)
+        XCTAssertEqual(try doc.snapshot.position(of: after, in: text), 6)
     }
 
     func testMovingCursorsAtHeads() throws {
         let (doc, text) = try textDocument("ABC")
-        let heads = doc.heads()
-        try doc.spliceText(obj: text, start: 0, delete: 0, value: "ZZ")
+        let heads = doc.heads
+        try doc.change { try $0.insert("ZZ", at: 0, in: text) }
 
-        let before = try doc.cursor(obj: text, position: 1, heads: heads, move: .before)
-        let after = try doc.cursor(obj: text, position: 1, heads: heads, move: .after)
-        XCTAssertEqual(try doc.position(obj: text, cursor: before), 3, "Position 1 at the earlier heads was B")
+        let before = try doc.snapshot(at: heads).cursor(at: 1, in: text, bias: .before)
+        let after = try doc.snapshot(at: heads).cursor(at: 1, in: text, bias: .after)
+        XCTAssertEqual(try doc.snapshot.position(of: before, in: text), 3, "Position 1 at the earlier heads was B")
 
-        try doc.spliceText(obj: text, start: 3, delete: 1)
-        XCTAssertEqual(try doc.text(obj: text), "ZZAC")
-        XCTAssertEqual(try doc.position(obj: text, cursor: before), 2)
-        XCTAssertEqual(try doc.position(obj: text, cursor: after), 3)
+        try doc.change { try $0.replace(3..<4, in: text) }
+        XCTAssertEqual(try doc.snapshot.string(of: text), "ZZAC")
+        XCTAssertEqual(try doc.snapshot.position(of: before, in: text), 2)
+        XCTAssertEqual(try doc.snapshot.position(of: after, in: text), 3)
     }
 
     func testMovingCursorsInLists() throws {
         let doc = Document()
-        let list = try doc.putObject(obj: ObjId.ROOT, key: "list", ty: .List)
+        let list = try doc.change { try $0.makeList("list") }.result
         for (index, value) in ["a", "b", "c"].enumerated() {
-            try doc.insert(obj: list, index: UInt64(index), value: .String(value))
+            try doc.change { try $0.insert(.string(value), at: index, in: list) }
         }
-        let before = try doc.cursor(obj: list, position: 1, move: .before)
-        let after = try doc.cursor(obj: list, position: 1, move: .after)
+        let before = try doc.snapshot.cursor(at: 1, in: list, bias: .before)
+        let after = try doc.snapshot.cursor(at: 1, in: list, bias: .after)
 
-        try doc.delete(obj: list, index: 1)
-        XCTAssertEqual(try doc.position(obj: list, cursor: before), 0)
-        XCTAssertEqual(try doc.position(obj: list, cursor: after), 1)
+        try doc.change { try $0.remove(at: 1, from: list) }
+        XCTAssertEqual(try doc.snapshot.position(of: before, in: list), 0)
+        XCTAssertEqual(try doc.snapshot.position(of: after, in: list), 1)
     }
 
     // MARK: Update spans
@@ -184,33 +177,33 @@ class RichTextUpdatesTestCase: XCTestCase {
     func testUpdateSpansFillsAnEmptyTextObject() throws {
         let (doc, text) = try textDocument()
         let spans: [Span] = [
-            .block(["type": .scalar(.String("paragraph"))]),
+            .block(["type": .scalar(.string("paragraph"))]),
             .text("Hello, ", marks: [:]),
             .text("world", marks: bold),
         ]
-        try doc.updateSpans(obj: text, spans: spans)
+        try doc.change { try $0.update(text, to: spans) }
 
-        XCTAssertEqual(try doc.spans(obj: text), spans)
-        XCTAssertEqual(try doc.text(obj: text), "\u{FFFC}Hello, world")
+        XCTAssertEqual(try doc.snapshot.spans(in: text), spans)
+        XCTAssertEqual(try doc.snapshot.string(of: text), "\u{FFFC}Hello, world")
     }
 
     func testUpdateSpansChangesOnlyWhatDiffers() throws {
         let (doc, text) = try textDocument("Hello world")
-        let cursor = try doc.cursor(obj: text, position: 6)
+        let cursor = try doc.snapshot.cursor(at: 6, in: text)
 
-        try doc.updateSpans(obj: text, spans: [.text("Hello brave world", marks: [:])])
-        XCTAssertEqual(try doc.text(obj: text), "Hello brave world")
-        XCTAssertEqual(try doc.position(obj: text, cursor: cursor), 12, "The w is the same character as before")
+        try doc.change { try $0.update(text, to: [.text("Hello brave world", marks: [:])]) }
+        XCTAssertEqual(try doc.snapshot.string(of: text), "Hello brave world")
+        XCTAssertEqual(try doc.snapshot.position(of: cursor, in: text), 12, "The w is the same character as before")
     }
 
     func testUpdateSpansMergesWithAPeersEdits() throws {
         let (doc, text) = try textDocument("Hello world")
-        let peer = doc.fork()
-        try peer.spliceText(obj: text, start: 11, delete: 0, value: "!")
+        let peer = doc.snapshot.fork()
+        try peer.change { try $0.insert("!", at: 11, in: text) }
 
-        try doc.updateSpans(obj: text, spans: [.text("Hello brave world", marks: [:])])
-        try doc.merge(other: peer)
-        XCTAssertEqual(try doc.text(obj: text), "Hello brave world!")
+        try doc.change { try $0.update(text, to: [.text("Hello brave world", marks: [:])]) }
+        try doc.merge(peer.snapshot)
+        XCTAssertEqual(try doc.snapshot.string(of: text), "Hello brave world!")
     }
 
     // Core's own updateSpans gets these wrong: https://github.com/automerge/automerge/issues/1840
@@ -225,101 +218,89 @@ class RichTextUpdatesTestCase: XCTestCase {
                 ("🇬🇧 one two three", "one two four"),
             ] {
                 let doc = Document(textEncoding: encoding)
-                let text = try doc.putObject(obj: ObjId.ROOT, key: "text", ty: .Text)
-                try doc.updateSpans(obj: text, spans: [.text(old, marks: [:])])
-                try doc.updateSpans(obj: text, spans: [.text(new, marks: bold)])
+                let text = try doc.change { try $0.makeText("text") }.result
+                try doc.change { try $0.update(text, to: [.text(old, marks: [:])]) }
+                try doc.change { try $0.update(text, to: [.text(new, marks: bold)]) }
                 // Compare code points: Swift's == treats some different sequences as equal.
-                XCTAssertEqual(Array(try doc.text(obj: text).unicodeScalars), Array(new.unicodeScalars))
-                XCTAssertEqual(try doc.spans(obj: text), [.text(new, marks: bold)])
+                XCTAssertEqual(Array(try doc.snapshot.string(of: text).unicodeScalars), Array(new.unicodeScalars))
+                XCTAssertEqual(try doc.snapshot.spans(in: text), [.text(new, marks: bold)])
             }
         }
     }
 
     func testUpdateSpansMergesWithAPeersEditsAroundAFlag() throws {
         let (doc, text) = try textDocument("🇬🇧 one two three")
-        let peer = doc.fork()
-        try peer.spliceText(obj: text, start: 7, delete: 0, value: "and ")
-        XCTAssertEqual(try peer.text(obj: text), "🇬🇧 one and two three")
+        let peer = doc.snapshot.fork()
+        try peer.change { try $0.insert("and ", at: 7, in: text) }
+        XCTAssertEqual(try peer.snapshot.string(of: text), "🇬🇧 one and two three")
 
-        try doc.updateSpans(obj: text, spans: [
-            .block(["type": .scalar(.String("heading"))]),
+        try doc.change { try $0.update(text, to: [
+            .block(["type": .scalar(.string("heading"))]),
             .text("🇫🇷 one two four", marks: [:]),
-        ])
-        try doc.merge(other: peer)
-        XCTAssertEqual(Array(try doc.text(obj: text).unicodeScalars), Array("\u{FFFC}🇫🇷 one and two four".unicodeScalars))
+        ]) }
+        try doc.merge(peer.snapshot)
+        XCTAssertEqual(Array(try doc.snapshot.string(of: text).unicodeScalars), Array("\u{FFFC}🇫🇷 one and two four".unicodeScalars))
     }
 
     func testUpdateSpansAddsAndRemovesMarks() throws {
         let (doc, text) = try textDocument("Hello world")
-        try doc.updateSpans(obj: text, spans: [
+        try doc.change { try $0.update(text, to: [
             .text("Hello ", marks: [:]),
             .text("world", marks: bold),
-        ])
-        XCTAssertEqual(try doc.spans(obj: text), [.text("Hello ", marks: [:]), .text("world", marks: bold)])
+        ]) }
+        XCTAssertEqual(try doc.snapshot.spans(in: text), [.text("Hello ", marks: [:]), .text("world", marks: bold)])
 
-        try doc.updateSpans(obj: text, spans: [.text("Hello world", marks: [:])])
-        XCTAssertEqual(try doc.spans(obj: text), [.text("Hello world", marks: [:])])
+        try doc.change { try $0.update(text, to: [.text("Hello world", marks: [:])]) }
+        XCTAssertEqual(try doc.snapshot.spans(in: text), [.text("Hello world", marks: [:])])
     }
 
     func testUpdateSpansAddsAndRemovesBlocks() throws {
         let (doc, text) = try textDocument("onetwo")
-        let paragraph: [String: AutomergeValue] = ["type": .scalar(.String("paragraph"))]
+        let paragraph: [String: AutomergeValue] = ["type": .scalar(.string("paragraph"))]
         let split: [Span] = [
             .block(paragraph),
             .text("one", marks: [:]),
             .block(paragraph),
             .text("two", marks: [:]),
         ]
-        try doc.updateSpans(obj: text, spans: split)
-        XCTAssertEqual(try doc.spans(obj: text), split)
+        try doc.change { try $0.update(text, to: split) }
+        XCTAssertEqual(try doc.snapshot.spans(in: text), split)
 
-        try doc.updateSpans(obj: text, spans: [.text("onetwo", marks: [:])])
-        XCTAssertEqual(try doc.spans(obj: text), [.text("onetwo", marks: [:])])
+        try doc.change { try $0.update(text, to: [.text("onetwo", marks: [:])]) }
+        XCTAssertEqual(try doc.snapshot.spans(in: text), [.text("onetwo", marks: [:])])
     }
 
     func testUpdateSpansWithTheCurrentSpansChangesNothing() throws {
         let (doc, text) = try textDocument("Hello world")
-        try doc.mark(obj: text, start: 0, end: 5, expand: .after, name: "bold", value: .Boolean(true))
-        try doc.splitBlock(obj: text, index: 0, block: ["type": .scalar(.String("paragraph"))])
-        let spans = try doc.spans(obj: text)
-        let heads = doc.heads()
+        try doc.change { try $0.mark(0..<5, "bold", .bool(true), expand: .after, in: text) }
+        try doc.change { try $0.insertBlock(["type": .scalar(.string("paragraph"))], at: 0, in: text) }
+        let spans = try doc.snapshot.spans(in: text)
+        let heads = doc.heads
 
-        try doc.updateSpans(obj: text, spans: spans)
-        XCTAssertEqual(try doc.spans(obj: text), spans)
-        XCTAssertEqual(doc.heads(), heads, "Nothing changed, so there's no new change")
+        try doc.change { try $0.update(text, to: spans) }
+        XCTAssertEqual(try doc.snapshot.spans(in: text), spans)
+        XCTAssertEqual(doc.heads, heads, "Nothing changed, so there's no new change")
     }
 
     func testUpdateSpansMarksExpandAsConfigured() throws {
-        for (expand, expected) in [(ExpandMark.after, true), (ExpandMark.none, false)] {
+        for (expand, expected) in [(MarkExpansion.after, true), (MarkExpansion.none, false)] {
             let (doc, text) = try textDocument("abc")
-            try doc.updateSpans(obj: text, spans: [.text("abc", marks: bold)], defaultExpand: expand)
-            try doc.spliceText(obj: text, start: 3, delete: 0, value: "X")
-            let marked = try doc.spans(obj: text) == [.text("abcX", marks: bold)]
+            try doc.change { try $0.update(text, to: [.text("abc", marks: bold)], expand: expand) }
+            try doc.change { try $0.insert("X", at: 3, in: text) }
+            let marked = try doc.snapshot.spans(in: text) == [.text("abcX", marks: bold)]
             XCTAssertEqual(marked, expected, "defaultExpand \(expand)")
         }
     }
 
     func testUpdateSpansExpandsNamedMarksAsConfigured() throws {
         let (doc, text) = try textDocument("abc")
-        let marks: [String: ScalarValue] = ["bold": .Boolean(true), "link": .String("https://example.com")]
-        try doc.updateSpans(
-            obj: text,
-            spans: [.text("abc", marks: marks)],
-            defaultExpand: .after,
-            expandByMark: ["link": .none]
-        )
-        try doc.spliceText(obj: text, start: 3, delete: 0, value: "X")
+        let marks: [String: ScalarValue] = ["bold": .bool(true), "link": .string("https://example.com")]
+        try doc.change { try $0.update(text, to: [.text("abc", marks: marks)], expand: .after, expandByMark: ["link": .none]) }
+        try doc.change { try $0.insert("X", at: 3, in: text) }
 
-        XCTAssertEqual(try doc.spans(obj: text), [
+        XCTAssertEqual(try doc.snapshot.spans(in: text), [
             .text("abc", marks: marks),
             .text("X", marks: bold),
         ])
-    }
-
-    func testUpdateSpansRejectsObjectsOtherThanText() throws {
-        let doc = Document()
-        let list = try doc.putObject(obj: ObjId.ROOT, key: "list", ty: .List)
-        assertThrowsDocError(try doc.updateSpans(obj: list, spans: [.text("abc", marks: [:])]))
-        assertThrowsDocError(try doc.updateSpans(obj: ObjId.ROOT, spans: []))
     }
 }

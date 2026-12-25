@@ -12,13 +12,13 @@ The fork supports macOS, iOS, Mac Catalyst and visionOS. The tests pass on macOS
 
 Use the tag **`0.13.0-thinki.1`** for a stable API. It's compatible with upstream 0.7.2 apart from the differences below.
 
-After that tag, `main` will have breaking changes. I'm redesigning the API to suit Swift better. Don't follow `main` unless you're ready to change your code with it.
+`main` has a new API that suits Swift better, and it isn't compatible with that tag or with upstream. Don't follow `main` unless you're ready to change your code with it.
 
 Tags are named for the version of Automerge core they use. The `0.12.0-thinki` releases came with a prebuilt XCFramework. From `0.13.0-thinki.1` on, tags are source only.
 
 ## Moving from upstream 0.7.2
 
-Upstream's 295 tests for 0.7.2 pass against this version, with one source change to them: `objectType(obj:)` now throws, so call it with `try`.
+This section is about `0.13.0-thinki.1`. Upstream's 295 tests for 0.7.2 pass against it, with one source change to them: `objectType(obj:)` now throws, so call it with `try`.
 
 These also differ:
 
@@ -75,17 +75,20 @@ the Xcode 27 SDK settings. See [Contributing](CONTRIBUTING.md) for binding chang
 
 ```swift
 import Automerge
-let doc = Document()
-let list = try! doc.putObject(obj: ObjId.ROOT, key: "colours", ty: .List)
-try! doc.insert(obj: list, index: 0, value: .String("blue"))
-try! doc.insert(obj: list, index: 1, value: .String("red"))
 
-let doc2 = doc.fork()
-try! doc2.insert(obj: list, index: 0, value: .String("green"))
+let document = Document()
+let colors = try document.change { edit in
+    try edit.makeList("colors", ["blue", "red"])
+}.result
 
-try! doc.delete(obj: list, index: 0)
+let other = document.snapshot.fork()
+try other.change { try $0.insert("green", at: 0, in: colors) }
+try document.change { try $0.remove(at: 0, from: colors) }
 
-try! doc.merge(other: doc2) // `doc` now contains {"colours": ["green", "red"]}
+try document.merge(other.snapshot)
+try document.snapshot.contents() // ["colors": ["green", "red"]]
 ```
 
-See [the upstream API documentation](https://automerge.org/automerge-swift/documentation/automerge/) for shared concepts and the [Swift sources](Sources/Automerge/) for this fork’s API.
+Start with the [quickstart](Sources/Automerge/Automerge.docc/Quickstart.md), then see [changes and history](Sources/Automerge/Automerge.docc/ChangesAndHistory.md) and [sync](Sources/Automerge/Automerge.docc/Sync.md). The API differs from upstream’s, so the upstream documentation doesn’t apply.
+
+To store your own `Codable` types, add the `AutomergeCodable` product and see [its guide](Sources/AutomergeCodable/AutomergeCodable.docc/AutomergeCodable.md).

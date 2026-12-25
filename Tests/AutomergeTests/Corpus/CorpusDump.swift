@@ -55,13 +55,13 @@ func hex<Bytes: Sequence>(_ bytes: Bytes) -> String where Bytes.Element == UInt8
 /// infinities have a form. Where a map key or list element has conflicting values, the dump lists
 /// every value along with the one that wins.
 enum CorpusDump {
-    static func json(for doc: Document) throws -> JSONValue {
-        .object([
+    static func json(for doc: Snapshot) throws -> JSONValue {
+        try .object([
             "root": try contents(of: doc),
-            "history": .array(doc.getHistory().map { hash in
-                guard let change = doc.change(hash: hash) else { return .null }
+            "history": .array(doc.changes().map { listed in
+                guard let change = doc.change(listed.hash) else { return .null }
                 return .object([
-                    "actor": .string(change.actorId.description.lowercased()),
+                    "actor": .string(change.actorID.description.lowercased()),
                     "message": change.message.map(JSONValue.string) ?? .null,
                     "time": .int(Int64(change.timestamp.timeIntervalSince1970)),
                     "deps": .int(Int64(change.deps.count)),
@@ -72,114 +72,103 @@ enum CorpusDump {
 
     /// The typed dump of the document's contents alone, without its history. Replicas with the same
     /// changes have the same contents, but may list their history in a different order.
-    static func contents(of doc: Document) throws -> JSONValue {
-        try object(.ROOT, type: .Map, in: doc)
+    static func contents(of doc: Snapshot) throws -> JSONValue {
+        try value(.map(.root), in: doc)
     }
 
     /// The untyped JSON that `automerge export` from the Rust CLI produces, for comparing with
     /// output from that tool. Counters and timestamps become plain numbers, text becomes a string,
     /// and bytes become an array of numbers.
-    static func exportJSON(for doc: Document) throws -> JSONValue {
-        try export(.Object(.ROOT, .Map), in: doc)
+    static func exportJSON(for doc: Snapshot) throws -> JSONValue {
+        try export(.map(.root), in: doc)
     }
 
-    private static func export(_ value: Value, in doc: Document) throws -> JSONValue {
+    private static func export(_ value: Value, in doc: Snapshot) throws -> JSONValue {
         switch value {
-        case let .Object(id, .Map):
+        case let .map(id):
             var members: [String: JSONValue] = [:]
-            for (key, value) in try doc.mapEntries(obj: id) {
+            for (key, value) in try doc.entries(in: id) {
                 members[key] = try export(value, in: doc)
             }
             return .object(members)
-        case let .Object(id, .List):
-            return .array(try doc.values(obj: id).map { try export($0, in: doc) })
-        case let .Object(id, .Text):
-            return .string(try doc.text(obj: id))
-        case let .Scalar(scalar):
+        case let .list(id):
+            return .array(try doc.values(in: id).map { try export($0, in: doc) })
+        case let .text(id):
+            return .string(try doc.string(of: id))
+        case let .scalar(scalar):
             switch scalar {
-            case let .Bytes(data): return .array(data.map { .uint(UInt64($0)) })
-            case let .String(string): return .string(string)
-            case let .Uint(uint): return .uint(uint)
-            case let .Int(int): return .int(int)
-            case let .F64(double): return .double(double)
-            case let .Counter(count): return .int(count)
-            case let .Timestamp(date): return .int(Int64((date.timeIntervalSince1970 * 1000).rounded()))
-            case let .Boolean(bool): return .bool(bool)
-            case let .Unknown(_, data): return .array(data.map { .uint(UInt64($0)) })
-            case .Null: return .null
+            case let .bytes(data): return .array(data.map { .uint(UInt64($0)) })
+            case let .string(string): return .string(string)
+            case let .uint(uint): return .uint(uint)
+            case let .int(int): return .int(int)
+            case let .double(double): return .double(double)
+            case let .counter(count): return .int(count)
+            case let .timestamp(date): return .int(Int64((date.timeIntervalSince1970 * 1000).rounded()))
+            case let .bool(bool): return .bool(bool)
+            case let .unknown(_, data): return .array(data.map { .uint(UInt64($0)) })
+            case .null: return .null
             }
         }
     }
 
-    private static func object(_ id: ObjId, type: ObjType, in doc: Document) throws -> JSONValue {
-        switch type {
-        case .Map:
+    private static func value(_ value: Value, in doc: Snapshot) throws -> JSONValue {
+        switch value {
+        case let .map(id):
             var members: [String: JSONValue] = [:]
-            for key in doc.keys(obj: id) {
-                members[key] = try entry(
-                    winner: doc.get(obj: id, key: key),
-                    all: doc.getAll(obj: id, key: key),
-                    in: doc
-                )
+            for key in try doc.keys(in: id) {
+                members[key] = try entry(winner: doc[key, in: id], all: doc.candidates(key, in: id), in: doc)
             }
             return .object(["map": .object(members)])
-        case .List:
+        case let .list(id):
             var elements: [JSONValue] = []
-            for index in 0 ..< doc.length(obj: id) {
+            for index in try 0 ..< doc.count(of: id) {
                 try elements.append(entry(
-                    winner: doc.get(obj: id, index: index),
-                    all: doc.getAll(obj: id, index: index),
-                    in: doc
+                    winner: doc[index, in: id], all: doc.candidates(at: index, in: id), in: doc
                 ))
             }
             return .object(["list": .array(elements)])
-        case .Text:
+        case let .text(id):
             return .object(["text": .object([
-                "value": .string(try doc.text(obj: id)),
-                "marks": .array(try doc.marks(obj: id).map { mark in
+                "value": .string(try doc.string(of: id)),
+                "marks": .array(try doc.marks(in: id).map { mark in
                     .object([
-                        "start": .uint(mark.start),
-                        "end": .uint(mark.end),
+                        "start": .uint(UInt64(mark.range.lowerBound)),
+                        "end": .uint(UInt64(mark.range.upperBound)),
                         "name": .string(mark.name),
                         "value": scalar(mark.value),
                     ])
                 }),
             ])])
-        }
-    }
-
-    private static func entry(winner: Value?, all: Set<Value>, in doc: Document) throws -> JSONValue {
-        guard let winner else { return .null }
-        let dumpedWinner = try value(winner, in: doc)
-        guard all.count > 1 else { return dumpedWinner }
-        let dumpedAll = try all.map { try value($0, in: doc) }
-            .sorted { try $0.rendered.utf8.lexicographicallyPrecedes($1.rendered.utf8) }
-        return .object(["conflict": .object(["winner": dumpedWinner, "values": .array(dumpedAll)])])
-    }
-
-    private static func value(_ value: Value, in doc: Document) throws -> JSONValue {
-        switch value {
-        case let .Object(id, type):
-            return try object(id, type: type, in: doc)
-        case let .Scalar(scalarValue):
+        case let .scalar(scalarValue):
             return scalar(scalarValue)
         }
     }
 
+    private static func entry(winner: Value?, all: [Candidate], in doc: Snapshot) throws -> JSONValue {
+        guard let winner else { return .null }
+        let dumpedWinner = try value(winner, in: doc)
+        // Devices that wrote the same value agree, so it's listed once.
+        let distinct = Set(all.map(\.value))
+        guard distinct.count > 1 else { return dumpedWinner }
+        let dumpedAll = try distinct.map { try value($0, in: doc) }
+            .sorted { try $0.rendered.utf8.lexicographicallyPrecedes($1.rendered.utf8) }
+        return .object(["conflict": .object(["winner": dumpedWinner, "values": .array(dumpedAll)])])
+    }
+
     private static func scalar(_ value: ScalarValue) -> JSONValue {
         switch value {
-        case let .Bytes(data): return .object(["bytes": .string(hex(data))])
-        case let .String(string): return .object(["str": .string(string)])
-        case let .Uint(uint): return .object(["uint": .uint(uint)])
-        case let .Int(int): return .object(["int": .int(int)])
-        case let .F64(double): return .object(["f64": .string(double.description)])
-        case let .Counter(count): return .object(["counter": .int(count)])
-        case let .Timestamp(date):
+        case let .bytes(data): return .object(["bytes": .string(hex(data))])
+        case let .string(string): return .object(["str": .string(string)])
+        case let .uint(uint): return .object(["uint": .uint(uint)])
+        case let .int(int): return .object(["int": .int(int)])
+        case let .double(double): return .object(["f64": .string(double.description)])
+        case let .counter(count): return .object(["counter": .int(count)])
+        case let .timestamp(date):
             return .object(["timestamp": .int(Int64((date.timeIntervalSince1970 * 1000).rounded()))])
-        case let .Boolean(bool): return .object(["bool": .bool(bool)])
-        case let .Unknown(typeCode, data):
+        case let .bool(bool): return .object(["bool": .bool(bool)])
+        case let .unknown(typeCode, data):
             return .object(["unknown": .object(["type": .uint(UInt64(typeCode)), "bytes": .string(hex(data))])])
-        case .Null: return .object(["null": .null])
+        case .null: return .object(["null": .null])
         }
     }
 }

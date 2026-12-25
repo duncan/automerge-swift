@@ -357,3 +357,12 @@ private final class Dog: Animal {
     try doc.change { try $0.encode(["votes": Counter(1)]) }
     #expect(try doc.snapshot["votes"] == .scalar(.counter(1)))
 }
+
+/// The two keys are equal in Swift but not in Automerge, so the old one has to go.
+@Test func encodingReplacesAnEquivalentKey() throws {
+    let document = Document()
+    try document.change { try $0.set("e\u{301}", to: 1) }
+    try document.change { try $0.encode(["é": 2]) }
+    #expect(try document.snapshot.keys().map { Array($0.utf8) } == [Array("é".utf8)])
+    #expect(try document.snapshot.decode([String: Int].self) == ["é": 2])
+}

@@ -16,7 +16,7 @@ mod element_id;
 use element_id::ElementId;
 mod lock;
 mod mark;
-use mark::{ExpandMark, KeyValue, Mark};
+use mark::{ExpandMark, KeyValue, Mark, MarkValue};
 mod obj_id;
 use obj_id::{root, ObjId};
 mod obj_type;

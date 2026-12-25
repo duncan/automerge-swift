@@ -21,6 +21,9 @@ public struct Patch: Hashable, Sendable {
         /// Elements arrived in a list, or block markers in text.
         case insert([Value], at: Int)
         /// Text arrived, with the marks on it.
+        ///
+        /// If two marks have names that are equal in Swift but not in Automerge, a ``mark(_:)`` patch with the others
+        /// follows this one.
         case insertText(String, at: Int, marks: [String: ScalarValue])
         /// Elements of a list, or part of a text, are gone.
         case removeRange(Range<Int>)
@@ -32,7 +35,24 @@ public struct Patch: Hashable, Sendable {
         case mark([Mark])
     }
 
-    init(ffi: AutomergeUniffi.Patch) {
+    private init(object: AnyObjectID, path: [PathElement], action: Action) {
+        (self.object, self.path, self.action) = (object, path, action)
+    }
+
+    static func patches(ffi: [AutomergeUniffi.Patch]) -> [Patch] {
+        ffi.flatMap { ffi -> [Patch] in
+            let patch = Patch(ffi: ffi)
+            guard case let .spliceText(_, index, _, length, marks) = ffi.action, marks.count > 1 else { return [patch] }
+            let range = Int(index) ..< Int(index + length)
+            var names = Set<String>()
+            let others = marks.filter { !names.insert($0.name).inserted }
+                .map { Mark(range, name: $0.name, value: .fromFfi(value: $0.value)) }
+            return others.isEmpty
+                ? [patch] : [patch, Patch(object: patch.object, path: patch.path, action: .mark(others))]
+        }
+    }
+
+    private init(ffi: AutomergeUniffi.Patch) {
         path = ffi.path.map(PathElement.init(ffi:))
         switch ffi.action {
         case let .put(obj, prop, value):
@@ -41,12 +61,11 @@ public struct Patch: Hashable, Sendable {
         case let .insert(obj, index, values):
             object = AnyObjectID(bytes: obj)
             action = .insert(values.map(Value.init(ffi:)), at: Int(index))
-        case let .spliceText(obj, index, value, marks):
+        case let .spliceText(obj, index, value, _, marks):
             object = AnyObjectID(bytes: obj)
-            action = .insertText(value, at: Int(index), marks: marks.compactMapValues {
-                // A mark's value is always a scalar.
-                if case let .scalar(value) = $0 { ScalarValue.fromFfi(value: value) } else { nil }
-            })
+            action = .insertText(value, at: Int(index), marks: Dictionary(
+                marks.map { ($0.name, ScalarValue.fromFfi(value: $0.value)) }, uniquingKeysWith: { first, _ in first }
+            ))
         case let .increment(obj, prop, value):
             object = AnyObjectID(bytes: obj)
             action = .increment(Prop(ffi: prop), by: value)

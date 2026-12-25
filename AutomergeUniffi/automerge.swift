@@ -2368,6 +2368,60 @@ public func FfiConverterTypeMark_lower(_ value: Mark) -> RustBuffer {
 }
 
 
+public struct MarkValue: Equatable, Hashable {
+    public var name: String
+    public var value: ScalarValue
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(name: String, value: ScalarValue) {
+        self.name = name
+        self.value = value
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension MarkValue: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMarkValue: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MarkValue {
+        return
+            try MarkValue(
+                name: FfiConverterString.read(from: &buf), 
+                value: FfiConverterTypeScalarValue.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MarkValue, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterTypeScalarValue.write(value.value, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMarkValue_lift(_ buf: RustBuffer) throws -> MarkValue {
+    return try FfiConverterTypeMarkValue.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMarkValue_lower(_ value: MarkValue) -> RustBuffer {
+    return FfiConverterTypeMarkValue.lower(value)
+}
+
+
 public struct Patch: Equatable, Hashable {
     public var path: [PathElement]
     public var action: PatchAction
@@ -3216,7 +3270,7 @@ public enum PatchAction: Equatable, Hashable {
     )
     case insert(obj: ObjId, index: UInt64, values: [Value]
     )
-    case spliceText(obj: ObjId, index: UInt64, value: String, marks: [String: Value]
+    case spliceText(obj: ObjId, index: UInt64, value: String, length: UInt64, marks: [MarkValue]
     )
     case increment(obj: ObjId, prop: Prop, value: Int64
     )
@@ -3255,7 +3309,7 @@ public struct FfiConverterTypePatchAction: FfiConverterRustBuffer {
         case 2: return .insert(obj: try FfiConverterTypeObjId.read(from: &buf), index: try FfiConverterUInt64.read(from: &buf), values: try FfiConverterSequenceTypeValue.read(from: &buf)
         )
         
-        case 3: return .spliceText(obj: try FfiConverterTypeObjId.read(from: &buf), index: try FfiConverterUInt64.read(from: &buf), value: try FfiConverterString.read(from: &buf), marks: try FfiConverterDictionaryStringTypeValue.read(from: &buf)
+        case 3: return .spliceText(obj: try FfiConverterTypeObjId.read(from: &buf), index: try FfiConverterUInt64.read(from: &buf), value: try FfiConverterString.read(from: &buf), length: try FfiConverterUInt64.read(from: &buf), marks: try FfiConverterSequenceTypeMarkValue.read(from: &buf)
         )
         
         case 4: return .increment(obj: try FfiConverterTypeObjId.read(from: &buf), prop: try FfiConverterTypeProp.read(from: &buf), value: try FfiConverterInt64.read(from: &buf)
@@ -3295,12 +3349,13 @@ public struct FfiConverterTypePatchAction: FfiConverterRustBuffer {
             FfiConverterSequenceTypeValue.write(values, into: &buf)
             
         
-        case let .spliceText(obj,index,value,marks):
+        case let .spliceText(obj,index,value,length,marks):
             writeInt(&buf, Int32(3))
             FfiConverterTypeObjId.write(obj, into: &buf)
             FfiConverterUInt64.write(index, into: &buf)
             FfiConverterString.write(value, into: &buf)
-            FfiConverterDictionaryStringTypeValue.write(marks, into: &buf)
+            FfiConverterUInt64.write(length, into: &buf)
+            FfiConverterSequenceTypeMarkValue.write(marks, into: &buf)
             
         
         case let .increment(obj,prop,value):
@@ -3663,7 +3718,7 @@ public func FfiConverterTypeScalarValue_lower(_ value: ScalarValue) -> RustBuffe
 
 public enum Span: Equatable, Hashable {
     
-    case text(text: String, marks: [String: ScalarValue]
+    case text(text: String, marks: [MarkValue]
     )
     case block(value: [HydratedField]
     )
@@ -3688,7 +3743,7 @@ public struct FfiConverterTypeSpan: FfiConverterRustBuffer {
         let variant: Int32 = try readInt(&buf)
         switch variant {
         
-        case 1: return .text(text: try FfiConverterString.read(from: &buf), marks: try FfiConverterDictionaryStringTypeScalarValue.read(from: &buf)
+        case 1: return .text(text: try FfiConverterString.read(from: &buf), marks: try FfiConverterSequenceTypeMarkValue.read(from: &buf)
         )
         
         case 2: return .block(value: try FfiConverterSequenceTypeHydratedField.read(from: &buf)
@@ -3705,7 +3760,7 @@ public struct FfiConverterTypeSpan: FfiConverterRustBuffer {
         case let .text(text,marks):
             writeInt(&buf, Int32(1))
             FfiConverterString.write(text, into: &buf)
-            FfiConverterDictionaryStringTypeScalarValue.write(marks, into: &buf)
+            FfiConverterSequenceTypeMarkValue.write(marks, into: &buf)
             
         
         case let .block(value):
@@ -4279,6 +4334,31 @@ fileprivate struct FfiConverterSequenceTypeMark: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeMarkValue: FfiConverterRustBuffer {
+    typealias SwiftType = [MarkValue]
+
+    public static func write(_ value: [MarkValue], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeMarkValue.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [MarkValue] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [MarkValue]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeMarkValue.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypePatch: FfiConverterRustBuffer {
     typealias SwiftType = [Patch]
 
@@ -4521,58 +4601,6 @@ fileprivate struct FfiConverterDictionaryStringTypeExpandMark: FfiConverterRustB
         for _ in 0..<len {
             let key = try FfiConverterString.read(from: &buf)
             let value = try FfiConverterTypeExpandMark.read(from: &buf)
-            dict[key] = value
-        }
-        return dict
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterDictionaryStringTypeScalarValue: FfiConverterRustBuffer {
-    public static func write(_ value: [String: ScalarValue], into buf: inout [UInt8]) {
-        let len = Int32(value.count)
-        writeInt(&buf, len)
-        for (key, value) in value {
-            FfiConverterString.write(key, into: &buf)
-            FfiConverterTypeScalarValue.write(value, into: &buf)
-        }
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [String: ScalarValue] {
-        let len: Int32 = try readInt(&buf)
-        var dict = [String: ScalarValue]()
-        dict.reserveCapacity(Int(len))
-        for _ in 0..<len {
-            let key = try FfiConverterString.read(from: &buf)
-            let value = try FfiConverterTypeScalarValue.read(from: &buf)
-            dict[key] = value
-        }
-        return dict
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterDictionaryStringTypeValue: FfiConverterRustBuffer {
-    public static func write(_ value: [String: Value], into buf: inout [UInt8]) {
-        let len = Int32(value.count)
-        writeInt(&buf, len)
-        for (key, value) in value {
-            FfiConverterString.write(key, into: &buf)
-            FfiConverterTypeValue.write(value, into: &buf)
-        }
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [String: Value] {
-        let len: Int32 = try readInt(&buf)
-        var dict = [String: Value]()
-        dict.reserveCapacity(Int(len))
-        for _ in 0..<len {
-            let key = try FfiConverterString.read(from: &buf)
-            let value = try FfiConverterTypeValue.read(from: &buf)
             dict[key] = value
         }
         return dict

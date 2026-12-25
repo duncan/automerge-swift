@@ -67,18 +67,18 @@ public struct Snapshot: DocumentReader, Sendable {
 
     /// The steps from another version to this one. The other version can be later.
     public func patches(from other: Heads) throws(AutomergeError) -> [Patch] {
-        try core.difference(before: known(other), after: heads.ffi).map(Patch.init(ffi:))
+        try Patch.patches(ffi: core.difference(before: known(other), after: heads.ffi))
     }
 
     /// The steps from another version to this one in one object, and in the objects inside it if `recursive`.
     public func patches<Kind>(
         from other: Heads, in object: ObjectID<Kind>, recursive: Bool = true
     ) throws(AutomergeError) -> [Patch] {
-        try engine {
+        try Patch.patches(ffi: engine {
             try core.objectDifference(
                 obj: object.bytes, before: known(other), after: heads.ffi, recursive: recursive
             )
-        }.map(Patch.init(ffi:))
+        })
     }
 
     /// The engine ignores versions it doesn't have, which would give a wrong answer instead of an error.

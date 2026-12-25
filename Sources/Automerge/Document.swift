@@ -297,7 +297,7 @@ public struct ChangeEvent: Sendable {
 
     /// The steps from the version before to the one after. This compares the versions each time you call it.
     public func patches() -> [Patch] {
-        isEmpty ? [] : core.difference(before: before.ffi, after: after.ffi).map(Patch.init(ffi:))
+        isEmpty ? [] : Patch.patches(ffi: core.difference(before: before.ffi, after: after.ffi))
     }
 
     /// The steps in one object, and in the objects inside it if `recursive`.

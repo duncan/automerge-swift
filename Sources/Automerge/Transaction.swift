@@ -165,6 +165,9 @@ extension Transaction {
     ///
     /// Keys that `fields` doesn't have are removed, and a counter gets the difference added to it. In lists, maps are
     /// matched by their `id` if they have one, and other elements by their whole value.
+    ///
+    /// Give the records in a list that people edit together an `id`. Without one, a record that changed can't be told
+    /// from a new one, so an insertion nearby can put someone else's edit on the wrong record.
     public mutating func update(_ map: MapID, to fields: [String: AutomergeValue]) throws(AutomergeError) {
         try matching { edit throws in try edit.match(map, fields, allowing: .anything) }
     }
@@ -255,6 +258,9 @@ extension Transaction {
     ///
     /// Maps are matched by their `id` if they have one, and other elements by their whole value. An element that moves is
     /// removed and inserted again, which loses the changes that others make to it at the same time.
+    ///
+    /// Give the records in a list that people edit together an `id`. Without one, a record that changed can't be told
+    /// from a new one, so an insertion nearby can put someone else's edit on the wrong record.
     public mutating func update(_ list: ListID, to values: [AutomergeValue]) throws(AutomergeError) {
         try matching { edit throws in try edit.match(list, values, allowing: .anything) }
     }

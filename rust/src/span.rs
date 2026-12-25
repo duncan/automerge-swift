@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use automerge as am;
 
-use crate::ScalarValue;
+use crate::{mark::MarkValue, ScalarValue};
 
 /// A value read from or written to a document as a whole tree, such as a block marker's contents.
 ///
@@ -26,13 +26,8 @@ pub struct HydratedField {
 ///
 /// Mirrors `automerge::iter::Span`.
 pub enum Span {
-    Text {
-        text: String,
-        marks: HashMap<String, ScalarValue>,
-    },
-    Block {
-        value: Vec<HydratedField>,
-    },
+    Text { text: String, marks: Vec<MarkValue> },
+    Block { value: Vec<HydratedField> },
 }
 
 impl<'a> From<&'a am::hydrate::Value> for HydratedValue {
@@ -65,12 +60,7 @@ impl From<am::iter::Span> for Span {
             am::iter::Span::Text { text, marks } => Span::Text {
                 text,
                 marks: marks
-                    .map(|marks| {
-                        marks
-                            .iter()
-                            .map(|(name, value)| (name.to_string(), value.into()))
-                            .collect()
-                    })
+                    .map(|marks| MarkValue::list(&marks))
                     .unwrap_or_default(),
             },
             am::iter::Span::Block(map) => Span::Block {
@@ -92,7 +82,7 @@ impl Span {
                     Some(std::sync::Arc::new(
                         marks
                             .into_iter()
-                            .map(|(name, value)| (name, am::ScalarValue::from(value)))
+                            .map(|mark| (mark.name, am::ScalarValue::from(mark.value)))
                             .collect::<am::marks::MarkSet>(),
                     ))
                 },

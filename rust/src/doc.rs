@@ -673,7 +673,7 @@ impl Doc {
         let mut doc = crate::lock::write(&self.0);
         let obj = am::ObjId::from(obj);
         assert_text(&*doc, &obj)?;
-        assert_block(&*doc, &obj, index)?;
+        assert_block(&doc, &obj, index)?;
         doc.join_block(obj, to_index(index))?;
         Ok(())
     }
@@ -687,7 +687,7 @@ impl Doc {
         let mut doc = crate::lock::write(&self.0);
         let obj = am::ObjId::from(obj);
         assert_text(&*doc, &obj)?;
-        assert_block(&*doc, &obj, index)?;
+        assert_block(&doc, &obj, index)?;
         let block = map_into_hydrate(block, doc.text_encoding());
         let id = doc.replace_block(obj, to_index(index))?;
         doc.update_object(&id, &block).map_err(DocError::from)?;
@@ -1057,7 +1057,10 @@ impl Doc {
             .collect::<Vec<_>>();
         self.committed(|doc| {
             let patches = doc.diff(&lhs, &rhs);
-            patches.into_iter().flat_map(Patch::from_core).collect()
+            patches
+                .into_iter()
+                .flat_map(|patch| Patch::from_core(patch, doc, &rhs))
+                .collect()
         })
     }
 
@@ -1073,7 +1076,10 @@ impl Doc {
         let after: Vec<_> = after.into_iter().map(am::ChangeHash::from).collect();
         self.committed(|doc| {
             let patches = doc.diff_obj(&obj, &before, &after, recursive)?;
-            Ok(patches.into_iter().flat_map(Patch::from_core).collect())
+            Ok(patches
+                .into_iter()
+                .flat_map(|patch| Patch::from_core(patch, doc, &after))
+                .collect())
         })
     }
 
@@ -1230,7 +1236,8 @@ fn assert_text<R: am::ReadDoc>(doc: &R, obj: &am::ObjId) -> Result<(), DocError>
 
 /// Checks that the element at `index` in a text object is a block marker. The core's `join_block`
 /// deletes whatever element is at the index, so without this check it would delete a character.
-fn assert_block<R: am::ReadDoc>(doc: &R, text: &am::ObjId, index: u64) -> Result<(), DocError> {
+fn assert_block(doc: &am::AutoCommit, text: &am::ObjId, index: u64) -> Result<(), DocError> {
+    assert_boundary(doc, text, index)?;
     match doc.get(text, to_index(index))? {
         Some((am::Value::Object(am::ObjType::Map), _)) => Ok(()),
         Some(_) => Err(DocError::WrongObjectType),
@@ -1238,13 +1245,11 @@ fn assert_block<R: am::ReadDoc>(doc: &R, text: &am::ObjId, index: u64) -> Result
     }
 }
 
-/// Checks that `index` isn't inside a character that takes more than one unit in the text encoding. The core edits
-/// from the next character instead, which would change text outside the range that was asked for.
+/// Checks that `index` isn't inside an element that takes more than one unit in the text encoding. The core edits
+/// from the next element instead, which would change text outside the range that was asked for. This happens in every
+/// encoding: text written by grapheme cluster has elements of several scalars, whatever encoding reads it.
 fn assert_boundary(doc: &am::AutoCommit, text: &am::ObjId, index: u64) -> Result<(), DocError> {
-    if doc.text_encoding() == am::TextEncoding::UnicodeCodePoint
-        || index == 0
-        || index >= doc.length(text) as u64
-    {
+    if index == 0 || index >= doc.length(text) as u64 {
         return Ok(());
     }
     // A cursor points at the element covering a position, so its position is that element's start.

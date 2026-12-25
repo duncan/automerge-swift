@@ -38,6 +38,25 @@ impl<'a> From<&'a am::marks::Mark> for Mark {
     }
 }
 
+/// The name and value of a mark that covers a run of text. A run's marks cross to Swift as a list of these, in order of
+/// name, because two names that differ here can be equal in a Swift dictionary.
+pub struct MarkValue {
+    pub name: String,
+    pub value: ScalarValue,
+}
+
+impl MarkValue {
+    pub(crate) fn list(marks: &am::marks::MarkSet) -> Vec<Self> {
+        marks
+            .iter()
+            .map(|(name, value)| MarkValue {
+                name: name.to_string(),
+                value: value.into(),
+            })
+            .collect()
+    }
+}
+
 pub struct KeyValue {
     pub key: String,
     pub value: Value,

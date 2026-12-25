@@ -38,7 +38,7 @@ When two people change the same property, its type decides what happens:
 - Changes to a `String`, a number or a `Date` don't combine. Every copy picks the same one of the two values.
 - ``AutomergeText`` keeps both people's edits.
 - ``Counter`` adds up both people's additions.
-- A list keeps both people's insertions and removals. Elements that encode a field named `id` are matched by it, whether or not the type is `Identifiable`, so edits to an element merge even if it has moved because of insertions before it. Other elements are matched by their whole value. An element that you move is removed and inserted again, which loses edits that others make to it at the same time.
+- A list keeps both people's insertions and removals. Elements that encode a field named `id` are matched by it, whether or not the type is `Identifiable`, so edits to an element merge even if it has moved because of insertions before it. Other elements are matched by their whole value, so give the records in a shared list an `id`. Without one, a record that changed can't be told from a new one, and an insertion nearby can put someone else's edit on the wrong record. An element that you move is removed and inserted again, which loses edits that others make to it at the same time.
 
 Don't put ``AutomergeText`` directly in a list. If two people edit the same element, their edits might not merge, because the text no longer matches. Put it in an element with an `id` instead.
 

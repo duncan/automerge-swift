@@ -134,6 +134,11 @@ dictionary Mark {
     ScalarValue value;
 };
 
+dictionary MarkValue {
+    string name;
+    ScalarValue value;
+};
+
 dictionary HydratedField {
     string key;
     HydratedValue value;
@@ -149,7 +154,7 @@ interface HydratedValue {
 
 [Enum]
 interface Span {
-    Text( string text, record<string, ScalarValue> marks );
+    Text( string text, sequence<MarkValue> marks );
     Block( sequence<HydratedField> value );
 };
 
@@ -195,7 +200,7 @@ dictionary Patch {
 interface PatchAction {
     Put( ObjId obj, Prop prop, Value value);
     Insert( ObjId obj, u64 index, sequence<Value> values);
-    SpliceText( ObjId obj, u64 index, string value, record<string, Value> marks);
+    SpliceText( ObjId obj, u64 index, string value, u64 length, sequence<MarkValue> marks);
     Increment( ObjId obj, Prop prop, i64 value);
     Conflict( ObjId obj, Prop prop);
     DeleteMap( ObjId obj, string key);

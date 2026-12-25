@@ -13,8 +13,9 @@ public enum AutomergeError: Error, Hashable {
     case indexOutOfRange
     /// A position in text is inside a character that takes more than one unit in the document's ``TextEncoding``.
     case insideCharacter
-    /// A map has another key that's spelled with different Unicode scalars but is equal to this one in Swift, so a
-    /// dictionary can't hold both. ``DocumentReader/entries(in:)`` returns both.
+    /// A map, or a run of marked text, has another key or mark name that's spelled with different Unicode scalars but is equal to this one in Swift, so a
+    /// dictionary can't hold both. ``DocumentReader/entries(in:)`` and ``DocumentReader/marks(in:)`` return
+    /// both.
     case equivalentKeys(String)
     /// The cursor points into another object, or into one that isn't in this document.
     case invalidCursor
@@ -45,7 +46,7 @@ extension AutomergeError: LocalizedError {
         case .wrongObjectType: "The object is another kind than this operation needs."
         case .indexOutOfRange: "The position is out of range."
         case .insideCharacter: "The position is inside a character."
-        case let .equivalentKeys(key): "A map has two keys that look the same: \(key)"
+        case let .equivalentKeys(key): "Two keys or mark names look the same: \(key)"
         case .invalidCursor: "The cursor doesn't belong to this object."
         case .notACounter: "The value isn't a counter."
         case .unknownHeads: "The document doesn't have that version."

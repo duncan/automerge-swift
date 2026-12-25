@@ -8,8 +8,7 @@ import Foundation
 /// ```swift
 /// extension DocumentReader where Self: ~Copyable {
 ///     func title() throws -> String? {
-///         guard case let .scalar(.string(title)) = try self["title"] else { return nil }
-///         return title
+///         try self["title"]?.stringValue
 ///     }
 /// }
 /// ```
@@ -24,6 +23,7 @@ public protocol DocumentReader: ~Copyable {
 }
 
 extension DocumentReader where Self: ~Copyable {
+    @available(*, unavailable, message: "Only Snapshot and Transaction can conform to DocumentReader")
     @_spi(AutomergeInternals) public var _source: ReaderSource {
         fatalError("Only Snapshot and Transaction can conform to DocumentReader")
     }
@@ -178,6 +178,9 @@ extension DocumentReader where Self: ~Copyable {
     }
 
     /// The text in runs with the same marks, and its block markers.
+    ///
+    /// Throws ``AutomergeError/equivalentKeys(_:)`` if two marks on a run have names that a Swift dictionary can't tell
+    /// apart. ``marks(in:)`` returns both.
     public func spans(in text: TextID) throws(AutomergeError) -> [Span] {
         let (core, heads) = (_source.core, _source.heads)
         return try engine {
@@ -200,7 +203,7 @@ extension DocumentReader where Self: ~Copyable {
         let marks = try engine {
             try source.core.marksAtIndex(obj: text.bytes, index: index, heads: source.heads)
         }.map(Mark.init(ffi:))
-        return Dictionary(marks.map { ($0.name, $0.value) }) { $1 }
+        return try marksByName(marks.map { ($0.name, $0.value) })
     }
 
     /// The fields of the block marker at a position, or `nil` if there's a character there.

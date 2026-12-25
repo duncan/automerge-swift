@@ -39,17 +39,19 @@ package enum Place {
 /// What makes a list element the same one in two versions.
 private enum Identity: Hashable {
     case id(ScalarValue)
+    /// A string ID, byte by byte. Two that are only equal in Swift belong to different records.
+    case stringID([UInt8])
     case value(AutomergeValue)
 
     init(_ value: AutomergeValue) {
         if case let .map(fields) = value, case let .scalar(id)? = fields["id"], id != .null {
-            self = .id(id)
+            self = if case let .string(id) = id { .stringID(Array(id.utf8)) } else { .id(id) }
         } else {
             self = .value(value)
         }
     }
 
-    var isID: Bool { if case .id = self { true } else { false } }
+    var isID: Bool { if case .value = self { false } else { true } }
 }
 
 extension Transaction {
@@ -70,7 +72,9 @@ extension Transaction {
     }
 
     private mutating func match(_ map: MapID, _ fields: [String: AutomergeValue], _ path: inout Path) throws {
-        for key in try keys(in: map) where fields[key] == nil { try remove(key, from: map) }
+        // Automerge compares keys byte by byte. A key that's only equal in Swift would stay beside the new one.
+        let names = Set(fields.keys.map { Array($0.utf8) })
+        for key in try keys(in: map) where !names.contains(Array(key.utf8)) { try remove(key, from: map) }
         // In order, so that the same value always makes the same edits.
         for (key, value) in fields.sorted(by: { $0.key < $1.key }) { try match(.key(key, map), value, &path) }
     }
@@ -85,7 +89,7 @@ extension Transaction {
             case let (.map(id), .map(fields)): try match(id, fields, &path)
             case let (.list(id), .list(values)): try match(id, values, &path)
             case let (.text(id), .text(string)):
-                if try self.string(of: id) != string { try update(id, to: string) }
+                if try !self.string(of: id).isIdentical(to: string) { try update(id, to: string) }
             case let (.scalar(.counter(old)), .scalar(.counter(new))):
                 guard new != old else { return }
                 let (amount, overflow) = new.subtractingReportingOverflow(old)
@@ -96,7 +100,7 @@ extension Transaction {
                 case let .key(key, map): try increment(key, by: amount, in: map)
                 case let .index(index, list): try increment(at: index, by: amount, in: list)
                 }
-            case let (.scalar(old), .scalar(new)) where old == new: break
+            case let (.scalar(old), .scalar(new)) where old.isIdentical(to: new): break
             default:
                 guard path.allowed.allow(old.map(Kind.init), Kind(new)) else { throw ReplacementError(path: path.keys) }
                 switch place {
@@ -131,7 +135,7 @@ extension Transaction {
                 (index, to) = (index + 1, to + 1)
             }
             if from < old.count, to < new.count {
-                if old[from] != new[to] { try match(.index(index, list), new[to], &path) }
+                if !old[from].isIdentical(to: new[to]) { try match(.index(index, list), new[to], &path) }
                 (index, from, to) = (index + 1, from + 1, to + 1)
             }
         }
@@ -194,6 +198,35 @@ private func commonUniqueElements(
         next = previous[index]
     }
     return result.reversed()
+}
+
+// Swift strings are equal if they look the same, but they can have different scalars, which these tell apart.
+
+extension String {
+    fileprivate func isIdentical(to other: String) -> Bool { utf8.elementsEqual(other.utf8) }
+}
+
+extension ScalarValue {
+    fileprivate func isIdentical(to other: ScalarValue) -> Bool {
+        if case let (.string(old), .string(new)) = (self, other) { old.isIdentical(to: new) } else { self == other }
+    }
+}
+
+extension AutomergeValue {
+    fileprivate func isIdentical(to other: AutomergeValue) -> Bool {
+        switch (self, other) {
+        case let (.scalar(old), .scalar(new)): old.isIdentical(to: new)
+        case let (.text(old), .text(new)): old.isIdentical(to: new)
+        case let (.list(old), .list(new)):
+            old.count == new.count && zip(old, new).allSatisfy { $0.isIdentical(to: $1) }
+        case let (.map(old), .map(new)):
+            old.count == new.count && old.allSatisfy { key, value in
+                guard let index = new.index(forKey: key) else { return false }
+                return new[index].key.isIdentical(to: key) && value.isIdentical(to: new[index].value)
+            }
+        default: false
+        }
+    }
 }
 
 private enum Kind: Equatable {

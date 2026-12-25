@@ -45,11 +45,11 @@ A transaction reads the same way, and shows its own edits.
 ## Save and load
 
 ```swift
-let data = document.snapshot.save()
+let data = document.save()
 let loaded = try Document(data)
 ```
 
-The data holds the document's whole history. To save only what's new, keep the ``Document/heads`` you last saved and use ``Snapshot/encodedChanges(since:)``.
+The data holds the document's whole history, and any changes that wait for others to arrive. ``Snapshot/save()`` writes just one version, such as an earlier one from ``Document/snapshot(at:)``. To save only what's new, keep the ``Document/heads`` you last saved and use ``Snapshot/encodedChanges(since:)``.
 
 ## Merge
 

@@ -91,4 +91,53 @@ class PatchesTestCase: XCTestCase {
         XCTAssertEqual(patches.map(\.object), [AnyObjectID(MapID.root)])
         XCTAssertEqual(patches.map(\.path), [[]])
     }
+
+    /// Edits one list item in two documents, and returns the one that has both edits. `version` is what a reader had
+    /// before them. The last value wins.
+    private func conflictedList(
+        losing: AutomergeValue, winning: AutomergeValue
+    ) throws -> (list: ListID, version: Snapshot, both: Document) {
+        let doc = Document()
+        let list = try doc.change { try $0.makeList("list", ["first"]) }.result
+        let other = doc.snapshot.fork()
+        try other.change { try $0.set(at: 0, to: losing, in: list) }
+        try doc.change { try $0.set(at: 0, to: "early", in: list) }
+        let version = doc.snapshot
+        try doc.change { try $0.set(at: 0, to: winning, in: list) }
+        try doc.merge(other.snapshot)
+        return (list, version, doc)
+    }
+
+    func testPatchesGiveTheListValueThatWins() throws {
+        let (list, version, both) = try conflictedList(losing: "loses", winning: "wins")
+        let expected: [Patch.Action] = [.set(.index(0), .scalar("wins")), .conflict(.index(0))]
+
+        XCTAssertEqual(try version.fork().merge(both.snapshot).patches().map(\.action), expected)
+        let changes = try both.snapshot.encodedChanges(since: version.heads)
+        XCTAssertEqual(try version.fork().apply(changes).patches().map(\.action), expected)
+        XCTAssertEqual(try both.snapshot.patches(from: version.heads).map(\.action), expected)
+        XCTAssertEqual(
+            try both.snapshot.patches(from: version.heads, in: list, recursive: false).map(\.action), expected
+        )
+    }
+
+    func testPatchesGiveTheContentsOfTheListValueThatWins() throws {
+        let (list, version, both) = try conflictedList(losing: ["name": "loses"], winning: ["name": "wins"])
+        let patches = try version.fork().merge(both.snapshot).patches()
+        guard case let .map(winner)? = try both.snapshot[0, in: list] else {
+            return XCTFail("The winning value is a map")
+        }
+
+        XCTAssertEqual(patches.map(\.object), [AnyObjectID(list), AnyObjectID(list), AnyObjectID(winner)])
+        XCTAssertEqual(patches.map(\.action), [
+            .set(.index(0), .map(winner)), .conflict(.index(0)), .set(.key("name"), .scalar("wins")),
+        ])
+        XCTAssertEqual(patches.last?.path.count, 2)
+
+        // Without nested objects, only the list's own patches.
+        XCTAssertEqual(
+            try both.snapshot.patches(from: version.heads, in: list, recursive: false).map(\.action),
+            [.set(.index(0), .map(winner)), .conflict(.index(0))]
+        )
+    }
 }

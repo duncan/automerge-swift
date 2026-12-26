@@ -1068,7 +1068,7 @@ impl Doc {
             .collect::<Vec<_>>();
         self.committed(|doc| {
             let patches = doc.diff(&lhs, &rhs);
-            Ok(patches
+            Ok(crate::list_winners::correct(patches, doc, &rhs, true)
                 .into_iter()
                 .flat_map(|patch| Patch::from_core(patch, doc, &rhs))
                 .collect())
@@ -1087,10 +1087,12 @@ impl Doc {
         let after: Vec<_> = after.into_iter().map(am::ChangeHash::from).collect();
         self.committed(|doc| {
             let patches = doc.diff_obj(&obj, &before, &after, recursive)?;
-            Ok(patches
-                .into_iter()
-                .flat_map(|patch| Patch::from_core(patch, doc, &after))
-                .collect())
+            Ok(
+                crate::list_winners::correct(patches, doc, &after, recursive)
+                    .into_iter()
+                    .flat_map(|patch| Patch::from_core(patch, doc, &after))
+                    .collect(),
+            )
         })
     }
 

@@ -270,6 +270,41 @@ class RichTextUpdatesTestCase: XCTestCase {
         XCTAssertEqual(try doc.snapshot.spans(in: text), [.text("onetwo", marks: [:])])
     }
 
+    // Core's own updateSpans gets these wrong: https://github.com/automerge/automerge/issues/1842
+    func testUpdateSpansRefusesBlocksInUTF8() throws {
+        let block = Span.block(["type": .scalar(.string("paragraph"))])
+        for encoding in [TextEncoding.graphemeCluster, .unicodeScalar, .utf16, .utf8] {
+            for (hasBlock, new) in [
+                (true, [block, .text("abcdef", marks: [:])]),
+                (true, [block, .text("abcXdef", marks: bold)]),
+                (true, [.text("abcdef", marks: [:])]),
+                (false, [block, .text("abcdef", marks: [:])]),
+            ] as [(Bool, [Span])] {
+                let doc = Document(textEncoding: encoding)
+                let text = try doc.change { try $0.makeText("text", "abcdef") }.result
+                if hasBlock {
+                    try doc.change { try $0.insertBlock(["type": .scalar(.string("paragraph"))], at: 0, in: text) }
+                }
+                let (old, heads) = (try doc.snapshot.spans(in: text), doc.heads)
+                if encoding == .utf8 {
+                    XCTAssertThrowsError(try doc.change { try $0.update(text, to: new) }) { error in
+                        guard case AutomergeError.unexpected = error else { return XCTFail("\(error)") }
+                    }
+                    XCTAssertEqual(try doc.snapshot.spans(in: text), old)
+                    XCTAssertEqual(doc.heads, heads)
+                } else {
+                    try doc.change { try $0.update(text, to: new) }
+                    XCTAssertEqual(try doc.snapshot.spans(in: text), new, "\(encoding)")
+                }
+            }
+
+            let doc = Document(textEncoding: encoding)
+            let text = try doc.change { try $0.makeText("text", "abcdef") }.result
+            try doc.change { try $0.update(text, to: [.text("abcXdef", marks: bold)]) }
+            XCTAssertEqual(try doc.snapshot.spans(in: text), [.text("abcXdef", marks: bold)], "\(encoding)")
+        }
+    }
+
     func testUpdateSpansWithTheCurrentSpansChangesNothing() throws {
         let (doc, text) = try textDocument("Hello world")
         try doc.change { try $0.mark(0..<5, name: "bold", value: .bool(true), expand: .after, in: text) }

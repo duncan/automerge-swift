@@ -307,6 +307,10 @@ extension Transaction {
 
     /// Makes the text, its marks and its block markers match, changing only what differs.
     ///
+    /// In a document opened with ``TextEncoding/utf8``, this throws ``AutomergeError/unexpected(_:)`` and changes nothing
+    /// if the text has block markers or `spans` does, because Automerge would edit the wrong positions. Reopen the document
+    /// with another encoding to make the update.
+    ///
     /// - Parameters:
     ///   - text: The text object to edit.
     ///   - spans: The desired runs of text, marks and block markers in order.
@@ -317,10 +321,24 @@ extension Transaction {
         expand: MarkExpansion = .after, expandByMark: [String: MarkExpansion] = [:]
     ) throws(AutomergeError) {
         let spans = try engine { try spans.map { try $0.toFfi() } }
+        try requireNoBlocksInUTF8(text, spans)
         try edit {
             try $0.updateSpans(
                 obj: text.bytes, spans: spans, defaultExpand: expand.ffi, perMarkExpands: expandByMark.mapValues(\.ffi)
             )
+        }
+    }
+
+    /// Refuses an update that the core would get wrong. It counts a block marker as one position, but one takes up three
+    /// in UTF-8. Remove this once core has the fix: https://github.com/automerge/automerge/issues/1842
+    private func requireNoBlocksInUTF8(_ text: TextID, _ spans: [AutomergeUniffi.Span]) throws(AutomergeError) {
+        guard textEncoding == .utf8 else { return }
+        let current = try engine { try document.core.spans(obj: text.bytes) }
+        let hasBlock = (current + spans).contains { if case .block = $0 { true } else { false } }
+        guard !hasBlock else {
+            throw .unexpected(
+                "Automerge can't update spans in UTF-8 text with block markers. Use another text encoding. "
+                    + "See https://github.com/automerge/automerge/issues/1842")
         }
     }
 

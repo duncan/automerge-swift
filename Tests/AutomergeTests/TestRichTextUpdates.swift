@@ -305,6 +305,24 @@ class RichTextUpdatesTestCase: XCTestCase {
         }
     }
 
+    func testRefusedUpdateSpansKeepsTheTransactionsOtherEdits() throws {
+        let doc = Document(textEncoding: .utf8)
+        let text = try doc.change { try $0.makeText("text", "abcdef") }.result
+        let block = Span.block(["type": .scalar(.string("paragraph"))])
+
+        // Catch the error, so that rolling back the transaction can't hide a partial update.
+        try doc.change { edit in
+            try edit.insertBlock(["type": .scalar(.string("paragraph"))], at: 0, in: text)
+            do {
+                try edit.update(text, to: [block, .text("abcXdef", marks: bold)])
+                XCTFail("The update should throw")
+            } catch AutomergeError.unexpected {}
+            XCTAssertEqual(try edit.spans(in: text), [block, .text("abcdef", marks: [:])])
+            try edit.insert("!", at: 9, in: text)
+        }
+        XCTAssertEqual(try doc.snapshot.spans(in: text), [block, .text("abcdef!", marks: [:])])
+    }
+
     func testUpdateSpansWithTheCurrentSpansChangesNothing() throws {
         let (doc, text) = try textDocument("Hello world")
         try doc.change { try $0.mark(0..<5, name: "bold", value: .bool(true), expand: .after, in: text) }

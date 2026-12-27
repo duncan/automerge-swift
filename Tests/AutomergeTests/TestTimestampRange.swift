@@ -61,6 +61,23 @@ class TimestampRangeTests: XCTestCase {
         }
     }
 
+    func testWholeMillisecondsSurviveMergeAndReload() throws {
+        // Truncating Date's floating-point seconds after scaling can lose a millisecond.
+        for milliseconds: Int64 in [-905_182_979_877, -1, 1, 1_001] {
+            let date = Date(timeIntervalSince1970: Double(milliseconds) / 1000)
+            let doc = Document()
+            try doc.change { try $0.set("date", to: .timestamp(date)) }
+
+            let peer = Document()
+            try peer.change { try $0.set("other", to: 1) }
+            try doc.merge(peer.snapshot)
+            XCTAssertEqual(try doc.snapshot["date"], .scalar(.timestamp(date)))
+
+            let reloaded = try Document(doc.snapshot.save())
+            XCTAssertEqual(try reloaded.snapshot["date"], .scalar(.timestamp(date)))
+        }
+    }
+
     func testDistantDatesRoundTrip() throws {
         let doc = Document()
         for date in [Date.distantPast, .distantFuture] {

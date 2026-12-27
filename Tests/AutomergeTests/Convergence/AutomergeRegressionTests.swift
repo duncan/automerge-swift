@@ -2,7 +2,7 @@ import Automerge
 import Foundation
 import Testing
 
-/// Minimal reproductions of bugs the convergence tests found in automerge 0.7.2, all fixed in 0.12.0.
+/// Regressions in Automerge core exercised through the Swift API.
 @Suite("automerge regressions")
 struct AutomergeRegressionTests {
     /// automerge 0.7.2 panicked in its change collector, and since `generateSyncMessage` doesn't throw,
@@ -20,6 +20,41 @@ struct AutomergeRegressionTests {
         let history = try doc.snapshot.changes().map(\.hash)
         #expect(history.compactMap { doc.change(with: $0) }.count == history.count)
         #expect(doc.syncMessage(for: SyncState()) != nil)
+    }
+
+    // automerge/automerge#1847: removing the middle candidate must not shift later list indexes.
+    @Test("Deleting after a conflicted counter increment removes the intended element", arguments: [true, false])
+    func deleteAfterConflictedIncrement(sameTransaction: Bool) throws {
+        let doc = Document()
+        try doc.setActor(actor(0))
+        let list = try doc.change { try $0.makeList("list", ["a", "b", "c", "d"]) }.result
+        let base = doc.snapshot
+        let writes: [AutomergeValue] = [.counter(2), "plain", .counter(9)]
+        for (index, value) in writes.enumerated() {
+            let peer = base.fork()
+            try peer.setActor(actor(UInt8(index + 1)))
+            try peer.change { try $0.set(at: 0, to: value, in: list) }
+            try doc.merge(peer.snapshot)
+        }
+        #expect(try doc.snapshot.candidates(at: 0, in: list).count == 3)
+
+        try doc.change { edit in
+            try edit.increment(at: 0, in: list)
+            if sameTransaction { try edit.remove(at: 2, from: list) }
+        }
+        if !sameTransaction {
+            #expect(try doc.snapshot.count(of: list) == 4)
+            try doc.change { try $0.remove(at: 2, from: list) }
+        }
+
+        let reopened = try Document(doc.snapshot.save())
+        for snapshot in [doc.snapshot, reopened.snapshot] {
+            #expect(try snapshot.count(of: list) == 3)
+            let values = try snapshot.values(in: list)
+            let candidates = try snapshot.candidates(at: 0, in: list).map(\.value)
+            #expect(values == [.scalar(.counter(10)), .scalar(.string("b")), .scalar(.string("d"))])
+            #expect(Set(candidates) == [.scalar(.counter(3)), .scalar(.counter(10))])
+        }
     }
 
     @Test("Merge order doesn't change a key's conflicting values")

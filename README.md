@@ -68,6 +68,13 @@ For a text editor, see [text positions, formatting and cursors](Sources/Automerg
 
 ## Building on Apple platforms
 
+> [!IMPORTANT]
+> **Temporary Rust pin: this checkout builds Automerge 0.13.0 plus [a backported fix](https://github.com/duncan/automerge/commit/4a5c9d7fdeaeb5f643674e95f54991b66a611073), not stock 0.13.0.** On stock 0.13.0, incrementing a conflicted list counter locally can cause a later delete to remove the wrong item ([upstream #1847](https://github.com/automerge/automerge/issues/1847)).
+>
+> Build the full Rust library locally from [the pinned manifest](rust/Cargo.toml) and [lockfile](rust/Cargo.lock) and relink your app. Don’t reuse a stock 0.13.0 library. Cargo fetches both `automerge` and `hexane` from that exact Git revision. A fresh build needs access to GitHub as well as crates.io. Before building offline, run `cargo +1.100.0 fetch --locked --manifest-path rust/Cargo.toml` while online.
+>
+> Return to crates.io when an upstream release includes the fix and passes the [Swift regression](Tests/AutomergeTests/Convergence/AutomergeRegressionTests.swift) and the `list-increment-conflict` eval. Update the manifest and lockfile together and keep the regression test.
+
 SwiftPM supplies the Swift API and the UniFFI header. **The final executable also needs the Rust library** `libuniffi_automerge.a`. Adding the Swift package alone leaves the linker missing the Rust functions.
 
 ### Try your own code
@@ -107,7 +114,7 @@ In either case, link the Rust library in the app project.
 
 This fork builds on the work of upstream’s authors and contributors and retains their MIT license. I check it with [automerge-evals](https://github.com/duncan/automerge-evals), which runs the same scenarios against the Rust, JavaScript and Swift versions of Automerge and has each read documents the others wrote.
 
-Upstream is mostly quiet: its last release was 0.7.2, in December 2025. I ([@duncan](https://github.com/duncan)) am building an app on Automerge and need to keep moving, so I'm developing it here. The fork is on Automerge core 0.13.0 and adds rich text, authors, conflict details, change inspection, cursor exchange and rollback to the Swift API.
+Upstream is mostly quiet: its last release was 0.7.2, in December 2025. I ([@duncan](https://github.com/duncan)) am building an app on Automerge and need to keep moving, so I'm developing it here. The fork uses [a patched Automerge core](#building-on-apple-platforms) and adds rich text, authors, conflict details, change inspection, cursor exchange and rollback to the Swift API.
 
 I'd be glad to see any or all of this work go upstream, and to help the Automerge maintainers bring it in. If you're interested, just let me know.
 

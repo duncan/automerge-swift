@@ -70,8 +70,7 @@ checksum = "0c4b4d0bd25bd0b74681c0ad21497610ce1b7c91b1022cd21c80c6fbdd9476b0"
 [[package]]
 name = "automerge"
 version = "0.13.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0eab32cbc40d4ad5089441ef647c75371188394bd647aef65f0f3459f695e101"
+source = "git+https://github.com/duncan/automerge.git?rev=4a5c9d7fdeaeb5f643674e95f54991b66a611073#4a5c9d7fdeaeb5f643674e95f54991b66a611073"
 dependencies = [
  "cfg-if",
  "ed25519-dalek",
@@ -392,8 +391,7 @@ checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 [[package]]
 name = "hexane"
 version = "1.0.0-alpha.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3cbb0427b8b047790023c70cf9952a4e5da70c2322634d82d6be5896a8843529"
+source = "git+https://github.com/duncan/automerge.git?rev=4a5c9d7fdeaeb5f643674e95f54991b66a611073#4a5c9d7fdeaeb5f643674e95f54991b66a611073"
 dependencies = [
  "leb128",
  "thiserror 2.0.17",

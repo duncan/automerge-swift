@@ -33,10 +33,10 @@ extension ObjectID {
 
 struct Observation {
     let doc: Snapshot
-    private var objects: [String: String] = [:]
-    private var conflicts: [String: [String: JSON]] = [:]
-    private var marks: [String: [JSON]] = [:]
-    private var spans: [String: [JSON]] = [:]
+    private var objects = ExactMap()
+    private var conflicts = ExactMap()
+    private var marks = ExactMap()
+    private var spans = ExactMap()
 
     init(_ doc: Snapshot) { self.doc = doc }
 
@@ -69,12 +69,11 @@ struct Observation {
         if !parts.isEmpty { spans[ptr] = parts }
     }
 
-    private mutating func map(_ obj: MapID, _ path: String, visible: Bool) throws -> JSON {
-        var result: JSON = [:]
+    private mutating func map(_ obj: MapID, _ path: String, visible: Bool) throws -> ExactMap {
+        var result = ExactMap()
         for key in try doc.keys(in: obj) {
             let name = key.replacingOccurrences(of: "~", with: "~0").replacingOccurrences(of: "/", with: "~1")
             let ptr = path + "/" + name
-            guard result[key] == nil else { throw Invalid("Canonically equivalent map keys") }
             if visible {
                 try recordConflicts(doc.candidates(key, in: obj), at: ptr)
             }

@@ -74,6 +74,7 @@ struct Observation {
         for key in try doc.keys(in: obj) {
             let name = key.replacingOccurrences(of: "~", with: "~0").replacingOccurrences(of: "/", with: "~1")
             let ptr = path + "/" + name
+            guard result[key] == nil else { throw Invalid("Duplicate map key") }
             if visible {
                 try recordConflicts(doc.candidates(key, in: obj), at: ptr)
             }

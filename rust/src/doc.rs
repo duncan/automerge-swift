@@ -368,6 +368,23 @@ impl Doc {
         Ok(doc.object_type(obj)?.into())
     }
 
+    /// An object's type, if the version at `heads` has the operation that made it.
+    ///
+    /// The core looks objects up in every operation it has, including those of an open transaction and of later
+    /// changes.
+    pub fn object_type_at(&self, obj: ObjId, heads: Vec<ChangeHash>) -> Result<ObjType, DocError> {
+        let id = am::ObjId::from(obj.clone());
+        if id == am::ROOT {
+            return Ok(ObjType::Map);
+        }
+        // An operation in an open transaction has no change yet.
+        let change = crate::lock::read(&self.0).hash_for_opid(&id);
+        match change {
+            Some(change) if self.covers(heads, vec![change.into()]) => self.object_type(obj),
+            _ => Err(DocError::UnknownObject),
+        }
+    }
+
     pub fn cursor(
         &self,
         obj: ObjId,

@@ -549,6 +549,11 @@ RustBuffer uniffi_uniffi_automerge_fn_method_doc_object_difference(uint64_t ptr,
 RustBuffer uniffi_uniffi_automerge_fn_method_doc_object_type(uint64_t ptr, RustBuffer obj, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_OBJECT_TYPE_AT
+#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_OBJECT_TYPE_AT
+RustBuffer uniffi_uniffi_automerge_fn_method_doc_object_type_at(uint64_t ptr, RustBuffer obj, RustBuffer heads, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_PATH
 #define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_PATH
 RustBuffer uniffi_uniffi_automerge_fn_method_doc_path(uint64_t ptr, RustBuffer obj, RustBuffer heads, RustCallStatus *_Nonnull out_status
@@ -1368,6 +1373,12 @@ uint16_t uniffi_uniffi_automerge_checksum_method_doc_object_difference(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_OBJECT_TYPE
 #define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_OBJECT_TYPE
 uint16_t uniffi_uniffi_automerge_checksum_method_doc_object_type(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_OBJECT_TYPE_AT
+#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_OBJECT_TYPE_AT
+uint16_t uniffi_uniffi_automerge_checksum_method_doc_object_type_at(void
     
 );
 #endif

@@ -101,6 +101,16 @@ extension ObjectID: LosslessStringConvertible {
     }
 }
 
+extension AnyObjectID: CustomDebugStringConvertible {
+    /// The same as ``description``.
+    public var debugDescription: String { description }
+}
+
+extension ObjectID: CustomDebugStringConvertible {
+    /// The same as ``description``.
+    public var debugDescription: String { description }
+}
+
 extension AnyObjectID: Codable {
     /// Decodes an ID from its ``description``.
     public init(from decoder: any Decoder) throws {

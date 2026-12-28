@@ -329,6 +329,8 @@ interface Doc {
 
     [Throws=DocError]
     ObjType object_type(ObjId obj);
+    [Throws=DocError]
+    ObjType object_type_at(ObjId obj, sequence<ChangeHash> heads);
 
     [Throws=DocError]
     sequence<PathElement> path(ObjId obj, sequence<ChangeHash>? heads);

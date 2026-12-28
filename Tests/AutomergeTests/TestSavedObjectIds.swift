@@ -16,6 +16,8 @@ final class SavedObjectIDTests: XCTestCase {
         XCTAssertEqual(map.description, "1@ab0c")
         XCTAssertEqual(AnyObjectID(map).description, "1@ab0c")
         XCTAssertEqual(MapID.root.description, "_root")
+        XCTAssertEqual(map.debugDescription, "1@ab0c")
+        XCTAssertEqual(AnyObjectID(map).debugDescription, "1@ab0c")
         XCTAssertEqual(MapID("_root"), .root)
         XCTAssertEqual(AnyObjectID("_root"), AnyObjectID(MapID.root))
         XCTAssertNil(ListID("_root"))
@@ -118,6 +120,45 @@ final class SavedObjectIDTests: XCTestCase {
                 XCTAssertEqual($0 as? AutomergeError, .unknownObject)
             }
         }
+    }
+
+    func testASnapshotFindsOnlyTheObjectsInItsVersion() throws {
+        let (doc, _, _, text) = try document()
+        let before = doc.snapshot
+        func assertUnknown(_ id: AnyObjectID, _ snapshot: Snapshot, line: UInt = #line) {
+            XCTAssertThrowsError(try snapshot.object(id), line: line) {
+                XCTAssertEqual($0 as? AutomergeError, .unknownObject, line: line)
+            }
+        }
+
+        var transaction = doc.begin()
+        let pending = try AnyObjectID(transaction.makeList("later"))
+        XCTAssertNotNil(try transaction.object(pending).listID)
+        assertUnknown(pending, before)
+        XCTAssertEqual(try before.object(AnyObjectID(text)), .text(text))
+        transaction.rollback()
+        assertUnknown(pending, before)
+
+        let later = try AnyObjectID(doc.change { try $0.makeList("later") }.result)
+        XCTAssertNotNil(try doc.snapshot.object(later).listID)
+        assertUnknown(later, before)
+        assertUnknown(later, try doc.snapshot(at: before.heads))
+        assertUnknown(AnyObjectID(text), try doc.snapshot(at: .empty))
+        XCTAssertEqual(try doc.snapshot(at: .empty).object(AnyObjectID(MapID.root)), .map(.root))
+
+        // A removed object still has a kind.
+        try doc.change { try $0.remove("text") }
+        XCTAssertEqual(try doc.snapshot.object(AnyObjectID(text)), .text(text))
+    }
+
+    func testAnElementIDReadBackInAnotherObjectIsAnotherID() throws {
+        let (doc, _, list, text) = try document()
+        let element = try XCTUnwrap(doc.snapshot.elementIDs(0 ..< 1, in: text).first)
+        let elsewhere = try XCTUnwrap(ElementID(element.description, in: list))
+        XCTAssertNotEqual(elsewhere, element)
+        XCTAssertEqual(Set([elsewhere, element]).count, 2)
+        XCTAssertEqual(try doc.snapshot.position(of: element, in: text), 0)
+        XCTAssertNil(try doc.snapshot.position(of: elsewhere, in: text))
     }
 
     func testASavedElementIDFindsItsElement() throws {

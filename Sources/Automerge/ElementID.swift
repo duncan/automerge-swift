@@ -25,12 +25,13 @@ typealias FfiElementId = AutomergeUniffi.ElementId
 /// ```
 ///
 /// It isn't `Codable`, because its text alone doesn't say which object holds the element.
-public struct ElementID: Sendable {
+public struct ElementID: Hashable, Sendable {
     /// The actor that created the element.
     public let actor: ActorID
     /// The actor's counter for the operation that created the element.
     public let counter: UInt64
-    /// The object that holds the element, so that looking it up in another object finds nothing.
+    /// The object that holds the element, so that looking it up in another object finds nothing. It's part of equality,
+    /// because an ID read back with the wrong object finds nothing where the right one does.
     let object: AnyObjectID
 
     init(ffi: FfiElementId) {
@@ -44,23 +45,13 @@ public struct ElementID: Sendable {
     }
 }
 
-// An operation's actor and counter identify it within a document, so they alone decide equality.
-extension ElementID: Hashable {
-    public static func == (lhs: ElementID, rhs: ElementID) -> Bool {
-        lhs.actor == rhs.actor && lhs.counter == rhs.counter
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(actor)
-        hasher.combine(counter)
-    }
-}
-
 extension ElementID: CustomStringConvertible {
     /// The identifier in Automerge's form, `counter@actor`, with the actor in lowercase hex.
     public var description: String { OperationID(actor: actor, counter: counter).description }
 
     /// Creates an identifier from its ``description`` and the list or text that holds the element.
+    ///
+    /// The same text with different objects gives IDs that aren't equal.
     ///
     /// - Returns: `nil` if the text isn't an element's identifier. If a well-formed one isn't in the object,
     ///   `position(of:in:)` gives `nil`.

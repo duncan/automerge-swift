@@ -1,6 +1,6 @@
 # Contributing
 
-This repository is a [mirror](README.md) of the Apple package. Keep its sources, tests, build scripts and documentation self-contained. Include tests and documentation for changes to the public API.
+Include tests and documentation for changes to the public API.
 
 ## Building and Developing
 
@@ -24,7 +24,7 @@ The Automerge package intentionally holds no additional package dependencies, as
 
 ## Checking a change
 
-Run `scripts/ci/run.sh` from the package root. The [mirror workflow](.github/workflows/ci.yaml) runs the same command on macOS. It checks formatting and linting, runs the Rust unit tests and links the Swift tests against the locally built library.
+Run `scripts/ci/run.sh` from the package root. The [CI workflow](.github/workflows/ci.yaml) runs the same command on macOS. It checks formatting and linting, runs the Rust unit tests and links the Swift tests against the locally built library.
 
 ## Comparing with other Automerge versions
 

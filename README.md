@@ -99,16 +99,30 @@ rustup target add --toolchain 1.100.0 aarch64-apple-ios-macabi
 rustup target add --toolchain 1.100.0 aarch64-apple-visionos aarch64-apple-visionos-sim
 ```
 
-Add the Swift dependency where you import Automerge.
+You can pin a commit and let Xcode download it, or use a checkout of your own.
 
-- **In an Xcode app target**, add this checkout as a local Swift package. Select the **Automerge** product for the target. Also select **AutomergeCodable** to store your own `Codable` types.
-- **In a Swift package target**, declare the checkout in the package’s dependencies, for example `.package(path: "../automerge-swift")`. Add `.product(name: "Automerge", package: "automerge-swift")` to the consuming target, plus the corresponding `AutomergeCodable` product if needed.
+#### Pin a commit
 
-In either case, link the Rust library in the app project.
+Swift Package Manager downloads the Rust source along with the Swift source, so one pin covers both.
 
-1. Drag `rust/uniffi_automerge.xcodeproj` into the app project. Keep the project in place.
-2. In the app target’s Build Phases, add **uniffi_automerge.a (static library)** to Target Dependencies and its **libuniffi_automerge.a** product to Link Binary With Libraries. Use the product reference so Xcode selects the library for the destination.
-3. Build the app. Debug builds use Cargo’s dev profile and Release builds use its release profile. The nested project targets macOS, iOS and visionOS 27.0.
+1. Add `https://github.com/duncan/automerge-swift` to the project as a package dependency. Choose the **Commit** rule and the full ID of a commit on `main`. In a Swift package, write `.package(url: "https://github.com/duncan/automerge-swift.git", revision: "<commit>")`. Add the **Automerge** product to the target that imports it, and **AutomergeCodable** to store your own `Codable` types.
+2. Add an Aggregate target to the project. In its build settings, set `SUPPORTED_PLATFORMS` to the app's platforms, `SDKROOT` to `auto`, `ALLOW_TARGET_PLATFORM_SPECIALIZATION` to `YES` and `ENABLE_USER_SCRIPT_SANDBOXING` to `NO`. Without the third, Xcode builds the library for the Mac only.
+3. Give that target a Run Script phase, with **Based on dependency analysis** off and `$(BUILT_PRODUCTS_DIR)/libuniffi_automerge.a` as an output file.
+
+    ```sh
+    exec "${BUILD_DIR%/Build/*}/SourcePackages/checkouts/automerge-swift/scripts/xcode-build.sh"
+    ```
+
+    If you pass `-clonedSourcePackagesDirPath` to `xcodebuild`, the checkout is in that directory instead.
+4. In the app target's Build Phases, add the Aggregate target to Target Dependencies. Add `libuniffi_automerge.a` to Link Binary With Libraries, as a file relative to the build products.
+
+#### Use your own checkout
+
+1. Add the checkout to the app as a local Swift package, or declare `.package(path: "../automerge-swift")` in a Swift package. Add the products you import, as above.
+2. Drag `rust/uniffi_automerge.xcodeproj` into the app project. Keep the project in place.
+3. In the app target’s Build Phases, add **uniffi_automerge.a (static library)** to Target Dependencies and its **libuniffi_automerge.a** product to Link Binary With Libraries. Use the product reference so Xcode selects the library for the destination.
+
+Either way, Debug builds use Cargo’s dev profile and Release builds use its release profile. The nested project targets macOS, iOS and visionOS 27.0. The script uses your app's deployment targets.
 
 ## About this fork
 
@@ -143,17 +157,17 @@ The file format is the same. [automerge-evals](https://github.com/duncan/automer
 
 ## Development
 
-This repository is a subtree of an internal monorepo. It's mirrored with its full history through `git subtree split`. Issues with suggestions are preferred to PRs, because I can't merge PRs here directly.
+This package is developed here. Issues and pull requests are welcome. For a larger change, please open an issue first.
 
-To run the same checks as the mirror, use Xcode and rustup from the package root.
+To run the same checks as CI, use Xcode and rustup from the package root.
 
 ```sh
 rustup toolchain install 1.100.0 --profile minimal --component clippy,rustfmt
 scripts/ci/run.sh
 ```
 
-This checks Rust formatting, runs Clippy and the Rust unit tests, then runs the Swift tests and examples and checks the guides’ Swift code.
-For the Swift suite alone, run `scripts/ci/test.sh`. It builds the Mac library with Cargo and passes it to the Swift linker. Pass a Swift package directory to test a consumer instead.
+This checks Rust formatting, runs Clippy and the Rust unit tests, then runs the Swift tests and examples, builds the library as an Xcode app would, and checks the guides’ Swift code.
+For the Swift suite alone, run `scripts/ci/test.sh`. It builds the Mac library with Cargo and passes it to the Swift linker. Pass a Swift package directory to test a consumer instead, followed by any options for `swift test`.
 
 The generated project is checked in. After changing crate targets, install
 `cargo-xcode` 1.11.2 and run `scripts/generate-xcode.sh` to regenerate it with

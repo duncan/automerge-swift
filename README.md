@@ -106,7 +106,7 @@ You can pin a commit and let Xcode download it, or use a checkout of your own.
 Swift Package Manager downloads the Rust source along with the Swift source, so one pin covers both.
 
 1. Add `https://github.com/duncan/automerge-swift` to the project as a package dependency. Choose the **Commit** rule and the full ID of a commit on `main`. In a Swift package, write `.package(url: "https://github.com/duncan/automerge-swift.git", revision: "<commit>")`. Add the **Automerge** product to the target that imports it, and **AutomergeCodable** to store your own `Codable` types.
-2. Add an Aggregate target to the project. In its build settings, set `SUPPORTED_PLATFORMS` to the app's platforms, `SDKROOT` to `auto`, `ALLOW_TARGET_PLATFORM_SPECIALIZATION` to `YES` and `ENABLE_USER_SCRIPT_SANDBOXING` to `NO`. Without the third, Xcode builds the library for the Mac only.
+2. Add an Aggregate target to the project. In its build settings, set `SUPPORTED_PLATFORMS` and the deployment targets to match the app, `SDKROOT` to `auto`, `ALLOW_TARGET_PLATFORM_SPECIALIZATION` to `YES` and `ENABLE_USER_SCRIPT_SANDBOXING` to `NO`. Without `ALLOW_TARGET_PLATFORM_SPECIALIZATION`, Xcode builds the library for the Mac only.
 3. Give that target a Run Script phase, with **Based on dependency analysis** off and `$(BUILT_PRODUCTS_DIR)/libuniffi_automerge.a` as an output file.
 
     ```sh
@@ -122,7 +122,7 @@ Swift Package Manager downloads the Rust source along with the Swift source, so 
 2. Drag `rust/uniffi_automerge.xcodeproj` into the app project. Keep the project in place.
 3. In the app target’s Build Phases, add **uniffi_automerge.a (static library)** to Target Dependencies and its **libuniffi_automerge.a** product to Link Binary With Libraries. Use the product reference so Xcode selects the library for the destination.
 
-Either way, Debug builds use Cargo’s dev profile and Release builds use its release profile. The nested project targets macOS, iOS and visionOS 27.0. The script uses your app's deployment targets.
+Either way, Debug builds use Cargo’s dev profile and Release builds use its release profile. The nested project targets macOS, iOS and visionOS 27.0. The script uses the Aggregate target’s deployment targets.
 
 ## About this fork
 

@@ -15,6 +15,16 @@ typealias FfiElementId = AutomergeUniffi.ElementId
 ///
 /// Read the identifiers of elements with ``DocumentReader/elementIDs(_:in:)``, and find an element's current position
 /// with `position(of:in:)`.
+///
+/// To save an identifier, save its ``description`` and the ``ObjectID/description`` of the object that holds it. Both are
+/// safe to store. Read it back with ``init(_:in:)``:
+///
+/// ```swift
+/// let saved = (object: text.description, element: element.description)
+/// let restored = TextID(saved.object).flatMap { ElementID(saved.element, in: $0) }
+/// ```
+///
+/// It isn't `Codable`, because its text alone doesn't say which object holds the element.
 public struct ElementID: Sendable {
     /// The actor that created the element.
     public let actor: ActorID
@@ -48,7 +58,14 @@ extension ElementID: Hashable {
 
 extension ElementID: CustomStringConvertible {
     /// The identifier in Automerge's form, `counter@actor`, with the actor in lowercase hex.
-    public var description: String {
-        "\(counter)@\(actor.data.map { hex($0) }.joined())"
+    public var description: String { OperationID(actor: actor, counter: counter).description }
+
+    /// Creates an identifier from its ``description`` and the list or text that holds the element.
+    ///
+    /// - Returns: `nil` if the text isn't an element's identifier. If a well-formed one isn't in the object,
+    ///   `position(of:in:)` gives `nil`.
+    public init?<Kind: SequenceObject>(_ description: String, in object: ObjectID<Kind>) {
+        guard let operation = OperationID(description) else { return nil }
+        (actor, counter, self.object) = (operation.actor, operation.counter, AnyObjectID(object))
     }
 }

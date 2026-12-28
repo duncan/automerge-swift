@@ -7,7 +7,8 @@ public enum AutomergeError: Error, Hashable {
     case unknownObject
     /// The object is another kind than the operation needs.
     ///
-    /// IDs carry their kind, so this happens only when an ID comes from another document.
+    /// IDs carry their kind, so this happens only when an ID comes from another document, or was saved and read back as
+    /// another kind.
     case wrongObjectType
     /// A position is past the end of its object, or negative.
     case indexOutOfRange

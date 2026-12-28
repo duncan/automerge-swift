@@ -4802,6 +4802,23 @@ public func decodeChange(bytes: [UInt8])throws  -> Change  {
     )
 })
 }
+public func objectIdFromOperation(actor: ActorId, counter: UInt64) -> ObjId?  {
+    return try!  FfiConverterOptionTypeObjId.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_uniffi_automerge_fn_func_object_id_from_operation(
+        FfiConverterTypeActorId_lower(actor),
+        FfiConverterUInt64.lower(counter),uniffiCallStatus
+    )
+})
+}
+public func objectIdToString(id: ObjId) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_uniffi_automerge_fn_func_object_id_to_string(
+        FfiConverterTypeObjId_lower(id),uniffiCallStatus
+    )
+})
+}
 public func root() -> ObjId  {
     return try!  FfiConverterTypeObjId_lift(try! rustCall() {
         uniffiCallStatus in
@@ -4832,6 +4849,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_uniffi_automerge_checksum_func_decode_change() != 22168) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_uniffi_automerge_checksum_func_object_id_from_operation() != 44700) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_uniffi_automerge_checksum_func_object_id_to_string() != 16488) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_uniffi_automerge_checksum_func_root() != 5184) {

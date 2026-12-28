@@ -30,16 +30,8 @@ extension ChangeHash: LosslessStringConvertible {
     /// - Returns: `nil` if the text isn't 64 hexadecimal digits. A well-formed hash can still belong to a change that a
     ///   document doesn't have.
     public init?(_ description: String) {
-        let digits = description.utf8.compactMap { digit -> UInt8? in
-            switch digit {
-            case UInt8(ascii: "0") ... UInt8(ascii: "9"): return digit - UInt8(ascii: "0")
-            case UInt8(ascii: "a") ... UInt8(ascii: "f"): return digit - UInt8(ascii: "a") + 10
-            case UInt8(ascii: "A") ... UInt8(ascii: "F"): return digit - UInt8(ascii: "A") + 10
-            default: return nil
-            }
-        }
-        guard digits.count == 64, description.utf8.count == 64 else { return nil }
-        self.init(bytes: stride(from: 0, to: 64, by: 2).map { digits[$0] << 4 | digits[$0 + 1] })
+        guard description.utf8.count == 64, let bytes = Automerge.bytes(hex: description.utf8) else { return nil }
+        self.init(bytes: bytes)
     }
 }
 
@@ -63,4 +55,18 @@ extension ChangeHash: Codable {
 /// Two lowercase hexadecimal digits.
 func hex(_ byte: UInt8) -> String {
     (byte < 16 ? "0" : "") + String(byte, radix: 16)
+}
+
+/// The bytes that pairs of hexadecimal digits spell, or `nil` if that isn't what the text is.
+func bytes(hex text: some Collection<UInt8>) -> [UInt8]? {
+    let digits = text.compactMap { digit -> UInt8? in
+        switch digit {
+        case UInt8(ascii: "0") ... UInt8(ascii: "9"): return digit - UInt8(ascii: "0")
+        case UInt8(ascii: "a") ... UInt8(ascii: "f"): return digit - UInt8(ascii: "a") + 10
+        case UInt8(ascii: "A") ... UInt8(ascii: "F"): return digit - UInt8(ascii: "A") + 10
+        default: return nil
+        }
+    }
+    guard digits.count == text.count, digits.count.isMultiple(of: 2) else { return nil }
+    return stride(from: 0, to: digits.count, by: 2).map { digits[$0] << 4 | digits[$0 + 1] }
 }

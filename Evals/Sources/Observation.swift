@@ -1,36 +1,6 @@
 import Automerge
 import Foundation
 
-// ObjectID publishes the serialized ExId only in its debugDescription.
-// Validate the v0 layout and fail closed if either representation changes.
-// See ExId::to_bytes in Automerge core's rust/automerge/src/exid.rs.
-extension ObjectID {
-    func portableID() throws -> String {
-        let bytes = try Data(hex: debugDescription)
-        guard bytes.first == 0x10 else { throw Invalid("Unsupported object ID tag") }
-        var rest = bytes.dropFirst()
-        func unsigned() throws -> UInt64 {
-            var value: UInt64 = 0
-            for shift in stride(from: 0, through: 63, by: 7) {
-                guard let byte = rest.popFirst(), shift < 63 || byte <= 1 else {
-                    throw Invalid("Invalid object ID integer")
-                }
-                value |= UInt64(byte & 0x7f) << shift
-                if byte < 128 { return value }
-            }
-            throw Invalid("Overflow in object ID")
-        }
-        let size = try unsigned()
-        guard size > 0, size <= rest.count else { throw Invalid("Invalid actor length") }
-        let actor = rest.prefix(Int(size)).hex
-        rest = rest.dropFirst(Int(size))
-        _ = try unsigned()  // Actor table index is a local lookup hint.
-        let counter = try unsigned()
-        guard counter > 0, rest.isEmpty else { throw Invalid("Invalid object ID") }
-        return "\(counter)@\(actor)"
-    }
-}
-
 struct Observation {
     let doc: Snapshot
     private var objects = ExactMap()
@@ -88,15 +58,15 @@ struct Observation {
         case .scalar(let scalar): return try scalar.tagged()
         case .text(let id):
             if visible {
-                objects[path] = try id.portableID()
+                objects[path] = id.description
                 try recordRichText(id, at: path)
             }
             return ["text": try doc.string(of: id)]
         case .map(let id):
-            if visible { objects[path] = try id.portableID() }
+            if visible { objects[path] = id.description }
             return ["map": try map(id, path, visible: visible)]
         case .list(let id):
-            if visible { objects[path] = try id.portableID() }
+            if visible { objects[path] = id.description }
             var list: [JSON] = []
             for i in 0..<(try doc.count(of: id)) {
                 let ptr = path + "/" + String(i)

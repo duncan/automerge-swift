@@ -1,5 +1,7 @@
 namespace automerge {
     ObjId root();
+    string object_id_to_string(ObjId id);
+    ObjId? object_id_from_operation(ActorId actor, u64 counter);
     [Throws=DecodeChangeError]
     Change decode_change(sequence<u8> bytes);
     string cursor_to_string(Cursor cursor);

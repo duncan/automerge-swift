@@ -146,6 +146,20 @@ extension DocumentReader where Self: ~Copyable {
 
     // MARK: Any object
 
+    /// The object with its kind, for an ID that doesn't say it, such as one from a ``Patch`` or one that you saved.
+    ///
+    /// ```swift
+    /// if let text = try snapshot.object(patch.object).textID {
+    ///     print(try snapshot.string(of: text))
+    /// }
+    /// ```
+    ///
+    /// Throws ``AutomergeError/unknownObject`` if the document doesn't have the object.
+    public func object(_ id: AnyObjectID) throws(AutomergeError) -> Value {
+        let core = _source.core
+        return try Value(ffi: .object(typ: engine { try core.objectType(obj: id.bytes) }, id: id.bytes))
+    }
+
     /// The number of keys in the map.
     public func count(of map: MapID = .root) throws(AutomergeError) -> Int { try length(map.bytes, .map) }
 

@@ -20,7 +20,7 @@ mod lock;
 mod mark;
 use mark::{ExpandMark, KeyValue, Mark, MarkValue};
 mod obj_id;
-use obj_id::{root, ObjId};
+use obj_id::{object_id_from_operation, object_id_to_string, root, ObjId};
 mod obj_type;
 use obj_type::ObjType;
 mod patches;

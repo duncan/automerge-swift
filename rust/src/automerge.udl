@@ -366,7 +366,9 @@ interface Doc {
 
     sequence<u8> encode_changes(sequence<ChangeHash> since, sequence<ChangeHash> heads);
     [Throws=DocError]
-    void apply_encoded_changes(sequence<u8> changes);
+    void apply_encoded_changes(sequence<u8> data);
+    [Throws=DocError]
+    string? apply_changes_before_damage(sequence<u8> data);
 
     [Throws=DocError]
     Cursor cursor(ObjId obj, u64 position, MoveCursor move_cursor);

@@ -43,6 +43,19 @@ pub(crate) fn restore_on_panic<T: Clone, R>(value: &mut T, f: impl FnOnce(&mut T
     })
 }
 
+/// Like `restore_on_panic`, and also puts the value back if `f` returns an error.
+pub(crate) fn restore_on_failure<T: Clone, R, E>(
+    value: &mut T,
+    f: impl FnOnce(&mut T) -> Result<R, E>,
+) -> Result<R, E> {
+    let before = value.clone();
+    let result = restore_on_panic(value, f);
+    if result.is_err() {
+        *value = before;
+    }
+    result
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -60,6 +73,17 @@ mod tests {
         assert_eq!(value, [1]);
         restore_on_panic(&mut value, |value| value.push(3));
         assert_eq!(value, [1, 3]);
+    }
+
+    #[test]
+    fn an_error_puts_the_value_back() {
+        let mut value = vec![1];
+        let result: Result<(), &str> = restore_on_failure(&mut value, |value| {
+            value.push(2);
+            Err("simulated")
+        });
+        assert_eq!(result, Err("simulated"));
+        assert_eq!(value, [1]);
     }
 
     #[test]

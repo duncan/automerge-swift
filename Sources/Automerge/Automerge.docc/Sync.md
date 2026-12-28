@@ -58,4 +58,4 @@ If you already track the version each peer has, send ``Snapshot/encodedChanges(s
 
 A change waits for any earlier changes it needs. ``Document/missingChanges(for:)`` lists what’s missing. Waiting changes can arrive without advancing the heads or producing an event. Save the document after receiving them. Saving a snapshot or just the changes since the last heads would omit them.
 
-A damaged or truncated batch can apply a valid prefix without throwing. Check the receiver’s version before treating the whole batch as delivered.
+If any of a batch is damaged or cut short, ``Document/apply(_:)`` throws and applies none of it, so you can ask for the batch again. To recover what you can from a file whose last write was interrupted, use ``Document/applyChangesBeforeDamage(_:)``. It also tells you what was wrong with the rest.

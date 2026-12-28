@@ -9,7 +9,8 @@ use crate::actor_id::ActorId;
 use crate::candidate::Candidate;
 use crate::cursor::MoveCursor;
 use crate::element_id::ElementId;
-use crate::lock::restore_on_panic;
+use crate::encoded_changes;
+use crate::lock::{restore_on_failure, restore_on_panic};
 use crate::mark::{ExpandMark, KeyValue, Mark};
 use crate::patches::Patch;
 use crate::span::{hydrated_map, map_into_hydrate, HydratedField, HydratedValue, Span};
@@ -1177,14 +1178,28 @@ impl Doc {
         })
     }
 
-    pub fn apply_encoded_changes(&self, changes: Vec<u8>) -> Result<(), DocError> {
+    /// Applies all of the changes, or none if any of the data is damaged.
+    pub fn apply_encoded_changes(&self, data: Vec<u8>) -> Result<(), DocError> {
         let mut doc = crate::lock::write(&self.0);
-        restore_on_panic(&mut *doc, |doc| {
-            doc.reset_diff_cursor();
-            doc.load_incremental(&changes)
-        })?;
-        Ok(())
+        match encoded_changes::decode(&data, doc.text_encoding()) {
+            (_, Some(damage)) => Err(DocError::Internal(damage)),
+            (changes, None) => apply_changes(&mut doc, changes),
+        }
     }
+
+    /// Applies the changes before any damage, and returns what's wrong with the rest.
+    pub fn apply_changes_before_damage(&self, data: Vec<u8>) -> Result<Option<String>, DocError> {
+        let mut doc = crate::lock::write(&self.0);
+        let (changes, damage) = encoded_changes::decode(&data, doc.text_encoding());
+        apply_changes(&mut doc, changes)?;
+        Ok(damage.map(|error| error.to_string()))
+    }
+}
+
+fn apply_changes(doc: &mut am::AutoCommit, changes: Vec<am::Change>) -> Result<(), DocError> {
+    doc.reset_diff_cursor();
+    restore_on_failure(doc, |doc| doc.apply_changes(changes))?;
+    Ok(())
 }
 
 /// The changes that the version at `heads` doesn't have.

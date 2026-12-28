@@ -65,11 +65,12 @@ impl From<Change> for am::Change {
 #[derive(Debug, thiserror::Error)]
 pub enum DecodeChangeError {
     #[error(transparent)]
-    Internal(#[from] am::LoadChangeError),
+    Internal(#[from] am::AutomergeError),
 }
 
 pub fn decode_change(bytes: Vec<u8>) -> Result<Change, DecodeChangeError> {
-    am::Change::try_from(bytes.as_slice())
-        .map(Change::from)
-        .map_err(DecodeChangeError::from)
+    let change = am::Change::try_from(bytes.as_slice()).map_err(am::AutomergeError::from)?;
+    // That doesn't check the checksum (automerge/automerge#1849), but reading the same bytes as a group does.
+    am::LoadedGroup::try_from(bytes.as_slice())?;
+    Ok(change.into())
 }

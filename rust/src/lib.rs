@@ -14,6 +14,7 @@ mod doc;
 use doc::{Doc, DocError, LoadError, ReceiveSyncError, Stats};
 mod element_id;
 use element_id::ElementId;
+mod encoded_changes;
 mod list_winners;
 mod lock;
 mod mark;

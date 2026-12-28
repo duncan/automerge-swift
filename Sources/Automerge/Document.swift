@@ -166,17 +166,38 @@ public final class Document {
 
     /// Applies changes from ``Snapshot/encodedChanges(since:)``.
     ///
-    /// Changes that need others the document doesn't have wait until those arrive. Data that's damaged or cut short
-    /// doesn't always throw: the document applies the changes before the damage and ignores the rest.
+    /// Changes that need others the document doesn't have wait until those arrive.
+    ///
+    /// If any of the data is damaged or cut short, this throws ``AutomergeError/invalidChanges(_:)`` and the document
+    /// stays as it was. To keep the changes before the damage, use ``applyChangesBeforeDamage(_:)``.
     @discardableResult
     public func apply(_ encodedChanges: Data) throws(AutomergeError) -> ChangeEvent {
         requireNoTransaction()
-        return try receive {
-            do {
-                try core.applyEncodedChanges(changes: [UInt8](encodedChanges))
-            } catch let DocError.Internal(reason) {
-                throw AutomergeError.invalidChanges(reason)
-            }
+        return try receive { try readingChanges { try core.applyEncodedChanges(data: [UInt8](encodedChanges)) } }
+    }
+
+    /// Applies the changes that come before any damage, such as from a file whose last write was interrupted.
+    ///
+    /// Nothing after the damage is applied, even if it's good. Get those changes again from where they came from.
+    ///
+    /// - Returns: What changed, and an ``AutomergeError/invalidChanges(_:)`` that describes the damage, or `nil` if the
+    ///   document took in all of the data.
+    public func applyChangesBeforeDamage(
+        _ encodedChanges: Data
+    ) throws(AutomergeError) -> (event: ChangeEvent, damage: AutomergeError?) {
+        requireNoTransaction()
+        var damage: String?
+        let event = try receive {
+            damage = try readingChanges { try core.applyChangesBeforeDamage(data: [UInt8](encodedChanges)) }
+        }
+        return (event, damage.map(AutomergeError.invalidChanges))
+    }
+
+    private func readingChanges<T>(_ body: () throws -> T) throws -> T {
+        do {
+            return try body()
+        } catch let DocError.Internal(reason) {
+            throw AutomergeError.invalidChanges(reason)
         }
     }
 
@@ -192,7 +213,7 @@ public final class Document {
         do {
             try body()
         } catch {
-            // Some of it can have arrived before the error.
+            // Some of a merge or sync message can have arrived before the error.
             transactionEnded(origin: origin)
             throw AutomergeError(engine: error)
         }

@@ -116,7 +116,8 @@ struct Adapter {
             if r["since"] == nil { saved[name] = doc.heads }
             return new.isEmpty ? NSNull() : new.hex
         case "loadIncremental":
-            return try answer(r, doc.apply(Data(hex: required(r["data"] as? String))))
+            // Rust and JavaScript recover the changes before any damage here, and `apply` is strict.
+            return try answer(r, doc.applyChangesBeforeDamage(Data(hex: required(r["data"] as? String))).event)
         case "diff": return try packed(doc.snapshot(at: heads(r["after"])).patches(from: heads(r["before"])))
         case "inspect":
             let view = try r["at"].map { try doc.snapshot(at: heads($0)) } ?? doc.snapshot

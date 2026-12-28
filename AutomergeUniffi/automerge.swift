@@ -605,7 +605,9 @@ public protocol DocProtocol: AnyObject, Sendable {
     
     func actorsForAuthor(author: [UInt8])  -> [ActorId]
     
-    func applyEncodedChanges(changes: [UInt8]) throws 
+    func applyChangesBeforeDamage(data: [UInt8]) throws  -> String?
+    
+    func applyEncodedChanges(data: [UInt8]) throws 
     
     func author()  -> [UInt8]?
     
@@ -878,11 +880,21 @@ open func actorsForAuthor(author: [UInt8]) -> [ActorId]  {
 })
 }
     
-open func applyEncodedChanges(changes: [UInt8])throws   {try rustCallWithError(FfiConverterTypeDocError_lift) {
+open func applyChangesBeforeDamage(data: [UInt8])throws  -> String?  {
+    return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypeDocError_lift) {
+        uniffiCallStatus in
+    uniffi_uniffi_automerge_fn_method_doc_apply_changes_before_damage(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceUInt8.lower(data),uniffiCallStatus
+    )
+})
+}
+    
+open func applyEncodedChanges(data: [UInt8])throws   {try rustCallWithError(FfiConverterTypeDocError_lift) {
         uniffiCallStatus in
     uniffi_uniffi_automerge_fn_method_doc_apply_encoded_changes(
             self.uniffiCloneHandle(),
-        FfiConverterSequenceUInt8.lower(changes),uniffiCallStatus
+        FfiConverterSequenceUInt8.lower(data),uniffiCallStatus
     )
 }
 }
@@ -4831,7 +4843,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_uniffi_automerge_checksum_method_doc_actors_for_author() != 46961) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_uniffi_automerge_checksum_method_doc_apply_encoded_changes() != 30195) {
+    if (uniffi_uniffi_automerge_checksum_method_doc_apply_changes_before_damage() != 19220) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_uniffi_automerge_checksum_method_doc_apply_encoded_changes() != 30422) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_uniffi_automerge_checksum_method_doc_author() != 39113) {

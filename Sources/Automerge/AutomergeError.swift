@@ -29,7 +29,7 @@ public enum AutomergeError: Error, Hashable {
     case dateOutOfRange
     /// The data isn't a document, is damaged, or needs changes that it doesn't have.
     case invalidDocument(String)
-    /// The data isn't a list of encoded changes.
+    /// The data isn't a list of encoded changes, or is damaged.
     case invalidChanges(String)
     /// The data isn't a sync message.
     case invalidSyncMessage(String)

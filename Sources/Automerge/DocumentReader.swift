@@ -14,7 +14,8 @@ import Foundation
 /// ```
 ///
 /// Reading throws ``AutomergeError/unknownObject`` if the object isn't in the document. A snapshot reads an
-/// object that was made after it as empty. Positions in text count in the document's ``TextEncoding``.
+/// object that was made after it as empty, except in ``object(_:)``, which throws. Positions in text count in the
+/// document's ``TextEncoding``.
 ///
 /// Only ``Snapshot`` and ``Transaction`` can conform.
 public protocol DocumentReader: ~Copyable {
@@ -154,10 +155,14 @@ extension DocumentReader where Self: ~Copyable {
     /// }
     /// ```
     ///
-    /// Throws ``AutomergeError/unknownObject`` if the document doesn't have the object.
+    /// Throws ``AutomergeError/unknownObject`` if the document doesn't have the object, or if this is a snapshot of a
+    /// version from before it was made.
     public func object(_ id: AnyObjectID) throws(AutomergeError) -> Value {
-        let core = _source.core
-        return try Value(ffi: .object(typ: engine { try core.objectType(obj: id.bytes) }, id: id.bytes))
+        let (core, heads) = (_source.core, _source.heads)
+        let kind = try engine {
+            try heads.map { try core.objectTypeAt(obj: id.bytes, heads: $0) } ?? core.objectType(obj: id.bytes)
+        }
+        return Value(ffi: .object(typ: kind, id: id.bytes))
     }
 
     /// The number of keys in the map.

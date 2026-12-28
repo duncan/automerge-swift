@@ -709,6 +709,8 @@ public protocol DocProtocol: AnyObject, Sendable {
     
     func objectType(obj: ObjId) throws  -> ObjType
     
+    func objectTypeAt(obj: ObjId, heads: [ChangeHash]) throws  -> ObjType
+    
     func path(obj: ObjId, heads: [ChangeHash]?) throws  -> [PathElement]
     
     func putValueInList(obj: ObjId, index: UInt64, value: HydratedValue, insert: Bool) throws  -> ObjId?
@@ -1442,6 +1444,17 @@ open func objectType(obj: ObjId)throws  -> ObjType  {
     uniffi_uniffi_automerge_fn_method_doc_object_type(
             self.uniffiCloneHandle(),
         FfiConverterTypeObjId_lower(obj),uniffiCallStatus
+    )
+})
+}
+    
+open func objectTypeAt(obj: ObjId, heads: [ChangeHash])throws  -> ObjType  {
+    return try  FfiConverterTypeObjType_lift(try rustCallWithError(FfiConverterTypeDocError_lift) {
+        uniffiCallStatus in
+    uniffi_uniffi_automerge_fn_method_doc_object_type_at(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeObjId_lower(obj),
+        FfiConverterSequenceTypeChangeHash.lower(heads),uniffiCallStatus
     )
 })
 }
@@ -5020,6 +5033,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_uniffi_automerge_checksum_method_doc_object_type() != 10576) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_uniffi_automerge_checksum_method_doc_object_type_at() != 61596) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_uniffi_automerge_checksum_method_doc_path() != 634) {

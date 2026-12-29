@@ -14,13 +14,20 @@ struct Observation {
         let state = try map(.root, "", visible: true)
         var graph: [String: [String]] = [:]
         var actors: [String: String] = [:]
+        var metadata: [String: JSON] = [:]
         for change in try doc.changes() {
+            let time = change.timestamp?.timeIntervalSince1970 ?? 0
+            var about: JSON = ["time": String(try required(Int64(exactly: time), "Inexact time"))]
+            if let message = change.message { about["message"] = message }
+            if let author = change.author { about["author"] = author.data.hex }
+            metadata[change.hash.description] = about
             graph[change.hash.description] = change.deps.map(\.description).sorted()
             actors[change.hash.description] = change.actorID.description.lowercased()
         }
         return [
             "state": state, "objects": objects, "conflicts": conflicts,
             "marks": marks, "spans": spans, "graph": graph, "actors": actors,
+            "metadata": metadata,
             "heads": doc.heads.hashes.map(\.description).sorted(),
         ]
     }

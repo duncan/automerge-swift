@@ -31,6 +31,7 @@ struct Adapter {
     ) throws -> Any {
         switch op {
         case "cursor":
+            if r["index"] as? String == "start" { return Cursor.start.description }
             // A position past the end makes a cursor that stays at the end.
             let bias: CursorBias = r["move"] as? String == "before" ? .before : .after
             return try version.cursor(at: r["index"] as? Int ?? .max, in: object, bias: bias).description
@@ -48,7 +49,7 @@ struct Adapter {
 
     // The patches, when the request asks for them.
     private func answer(_ r: JSON, _ change: ChangeEvent) throws -> Any {
-        r["patches"] == nil ? NSNull() : try packed(change.patches())
+        r["patches"] == nil ? NSNull() : try packed(change.patches(), unit: change.snapshot.textEncoding)
     }
 
     mutating func request(_ r: JSON) throws -> Any {
@@ -62,7 +63,9 @@ struct Adapter {
                     "conflict-values@1",
                     "marks@1", "spans@1", "cursors@1", "cursor-before@1", "list-cursors@1",
                     "cursor-exchange@1", "elements@1", "sync@1", "patches@1", "edit-patches@1",
-                    "incremental@1", "edit-at@1",
+                    "incremental@1", "edit-at@1", "metadata@1", "authors@1", "read-only-sync@1",
+                    "read-only-switch@1", "start-cursors@1", "replace-block@1", "missing-changes@1",
+                    "rescue@1", "utf8@1", "utf16@1", "grapheme@1",
                 ],
             ] as JSON
         }
@@ -74,16 +77,27 @@ struct Adapter {
         }
         let name = try required(r["doc"] as? String)
         let from = r["from"] as? String ?? ""
-        if ["create", "load", "fork"].contains(op) {
+        if ["create", "load", "fork", "rescue"].contains(op) {
             let bytes = try Data(hex: required(r["actor"] as? String))
             let actor = try required(ActorID(data: bytes), "Invalid actor")
+            let author = try (r["author"] as? String).map {
+                try required(AuthorID(data: Data(hex: $0)), "Invalid author")
+            }
+            let encoding = try TextEncoding(unit: r["unit"])
             let doc: Document
             switch op {
-            case "fork": doc = try required(docs[from], "Missing source").snapshot.fork()
+            case "fork":
+                doc = try required(docs[from], "Missing source").snapshot.fork()
+                if let author { doc.author = author }
             case "load":
                 let data = try Data(hex: required(r["data"] as? String))
-                doc = try Document(data)
-            default: doc = Document(textEncoding: .unicodeScalar)
+                doc = try Document(
+                    data, textEncoding: encoding, author: author,
+                    allowingMissingChanges: r["allowMissing"] as? Bool ?? false)
+            case "rescue":
+                let data = try Data(hex: required(r["data"] as? String))
+                doc = try Document.rescue(data, textEncoding: encoding, author: author)
+            default: doc = Document(textEncoding: encoding, author: author)
             }
             try doc.setActor(actor)
             docs[name] = doc
@@ -97,7 +111,12 @@ struct Adapter {
             let mutations = try required(r["do"] as? [[Any]])
             // An edit to a past version happens in a fork of it, which has its own actor.
             let past = try r["at"].map { try doc.snapshot(at: heads($0)).fork() }
-            let event = try (past ?? doc).change(at: Date(timeIntervalSince1970: 0)) { edit in
+            // Dates hold seconds as Double, which can't hold every Int64.
+            let time = try (r["time"] as? String).map { try required(Double($0), "Invalid time") } ?? 0
+            _ = try required(Int64(exactly: time), "Date cannot hold this time")
+            let event = try (past ?? doc).change(
+                message: r["message"] as? String, at: Date(timeIntervalSince1970: time)
+            ) { edit in
                 for mutation in mutations { try edit.edit(mutation) }
             }.event
             return try answer(r, past.map { try doc.merge($0.snapshot) } ?? event)
@@ -114,7 +133,9 @@ struct Adapter {
         case "loadIncremental":
             // Rust and JavaScript recover the changes before any damage here, and `apply` is strict.
             return try answer(r, doc.applyChangesBeforeDamage(Data(hex: required(r["data"] as? String))).event)
-        case "diff": return try packed(doc.snapshot(at: heads(r["after"])).patches(from: heads(r["before"])))
+        case "diff":
+            let after = try doc.snapshot(at: heads(r["after"]))
+            return try packed(after.patches(from: heads(r["before"])), unit: after.textEncoding)
         case "inspect":
             let view = try r["at"].map { try doc.snapshot(at: heads($0)) } ?? doc.snapshot
             var observation = Observation(view)
@@ -131,7 +152,11 @@ struct Adapter {
             }
             return try answer(r, doc.apply(batch))
         case "connect":
-            sessions[session] = try (r["state"] as? String).map { try SyncState(bytes: Data(hex: $0)) } ?? SyncState()
+            let state = try (r["state"] as? String).map { try SyncState(bytes: Data(hex: $0)) } ?? SyncState()
+            state.isReadOnly = r["readOnly"] as? Bool ?? false
+            sessions[session] = state
+        case "setReadOnly":
+            try required(sessions[session], "Not connected").isReadOnly = required(r["value"] as? Bool)
         case "saveSync": return try required(sessions[session], "Not connected").encode().hex
         case "send":
             let state = try required(sessions[session], "Not connected")

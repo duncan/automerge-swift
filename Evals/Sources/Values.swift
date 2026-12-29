@@ -67,6 +67,27 @@ extension ScalarValue {
     }
 }
 
+extension TextEncoding {
+    init(unit: Any?) throws {
+        switch unit as? String {
+        case nil: self = .unicodeScalar
+        case "utf8": self = .utf8
+        case "utf16": self = .utf16
+        case "grapheme": self = .graphemeCluster
+        default: throw Invalid("Unknown unit")
+        }
+    }
+
+    var unit: String {
+        switch self {
+        case .unicodeScalar: return "scalar"
+        case .utf8: return "utf8"
+        case .utf16: return "utf16"
+        case .graphemeCluster: return "grapheme"
+        }
+    }
+}
+
 extension MarkExpansion {
     init(named name: Any?) throws {
         switch name as? String {
@@ -186,7 +207,7 @@ extension Transaction {
                 let value = mutation[4] as? String
             else { throw Invalid("Invalid text splice") }
             try replace(start..<start + count, with: value, in: text)
-        case "mark", "unmark", "splitBlock", "joinBlock", "updateSpans":
+        case "mark", "unmark", "splitBlock", "replaceBlock", "joinBlock", "updateSpans":
             guard case .text(let text) = try object(path) else { throw Invalid("Expected text") }
             try editRichText(text, action, Array(mutation.dropFirst(2)))
         case "put", "insert":
@@ -216,9 +237,13 @@ extension Transaction {
         let start = try required(fields.first as? Int, "Invalid index")
         switch action {
         case "joinBlock": try removeBlock(at: start, from: text)
-        case "splitBlock":
+        case "splitBlock", "replaceBlock":
             let block = try required(fields.last as? JSON).mapValues(AutomergeValue.init(tagged:))
-            _ = try insertBlock(block, at: start, in: text)
+            if action == "splitBlock" {
+                _ = try insertBlock(block, at: start, in: text)
+            } else {
+                _ = try replaceBlock(at: start, with: block, in: text)
+            }
         default:
             guard fields.count >= 4, let end = fields[1] as? Int, end >= start, let name = fields[2] as? String
             else { throw Invalid("Invalid mark") }

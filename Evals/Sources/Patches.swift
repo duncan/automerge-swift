@@ -28,8 +28,8 @@ extension Mark {
     }
 }
 
-// Positions count Unicode scalars, the unit of every document that this adapter opens.
-func packed(_ patches: [Patch]) throws -> JSON {
+// Positions count the unit of the document.
+func packed(_ patches: [Patch], unit: TextEncoding) throws -> JSON {
     var out: [[Any]] = []
     for patch in patches {
         let path = patch.path.map(\.prop.json)
@@ -46,5 +46,5 @@ func packed(_ patches: [Patch]) throws -> JSON {
         case .conflict: break
         }
     }
-    return ["unit": "scalar", "patches": out]
+    return ["unit": unit.unit, "patches": out]
 }

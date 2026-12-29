@@ -9,8 +9,6 @@ func heads(_ field: Any?) throws -> Heads {
 struct Adapter {
     let version: String
     private var docs: [String: Document] = [:]
-    // The API cannot rebuild an element ID from its description, so keep each one for later requests.
-    private var elements: [String: ElementID] = [:]
     // The version of each document that the last incremental save reached.
     private var saved: [String: Heads] = [:]
     // What each document knows about each peer that it has connected to.
@@ -19,7 +17,7 @@ struct Adapter {
     init(version: String) { self.version = version }
 
     // Requests that anchor to the elements of a list or text, as it was at any given heads.
-    private mutating func anchor(_ op: String, _ r: JSON, in doc: Document) throws -> Any {
+    private func anchor(_ op: String, _ r: JSON, in doc: Document) throws -> Any {
         let version = try r["at"].map { try doc.snapshot(at: heads($0)) } ?? doc.snapshot
         switch try version.object(props(r["path"])) {
         case .list(let list): return try anchor(op, r, version, in: list)
@@ -28,7 +26,7 @@ struct Adapter {
         }
     }
 
-    private mutating func anchor<Kind: SequenceObject>(
+    private func anchor<Kind: SequenceObject>(
         _ op: String, _ r: JSON, _ version: Snapshot, in object: ObjectID<Kind>
     ) throws -> Any {
         switch op {
@@ -37,12 +35,11 @@ struct Adapter {
             let bias: CursorBias = r["move"] as? String == "before" ? .before : .after
             return try version.cursor(at: r["index"] as? Int ?? .max, in: object, bias: bias).description
         case "elements":
-            let ids = try version.elementIDs(0..<version.count(of: object), in: object)
-            for id in ids { elements[id.description] = id }
-            return ids.map(\.description)
+            return try version.elementIDs(0..<version.count(of: object), in: object).map(\.description)
         default:
             if let name = r["element"] as? String {
-                return try version.position(of: required(elements[name], "Unknown element"), in: object) ?? NSNull()
+                let element = try required(ElementID(name, in: object), "Invalid element")
+                return try version.position(of: element, in: object) ?? NSNull()
             }
             let cursor = try required(Cursor(r["cursor"] as? String ?? ""), "Invalid cursor")
             return try version.position(of: cursor, in: object)
@@ -64,7 +61,7 @@ struct Adapter {
                     "binary@1", "changes@1", "queue@1", "history@1", "conflicts@1",
                     "conflict-values@1",
                     "marks@1", "spans@1", "cursors@1", "cursor-before@1", "list-cursors@1",
-                    "cursor-exchange@1", "elements@1", "sync@1", "patches@1",
+                    "cursor-exchange@1", "elements@1", "sync@1", "patches@1", "edit-patches@1",
                     "incremental@1", "edit-at@1",
                 ],
             ] as JSON
@@ -72,7 +69,6 @@ struct Adapter {
         if op == "reset" {
             docs.removeAll()
             saved.removeAll()
-            elements.removeAll()
             sessions.removeAll()
             return NSNull()
         }
@@ -101,10 +97,10 @@ struct Adapter {
             let mutations = try required(r["do"] as? [[Any]])
             // An edit to a past version happens in a fork of it, which has its own actor.
             let past = try r["at"].map { try doc.snapshot(at: heads($0)).fork() }
-            try (past ?? doc).change(at: Date(timeIntervalSince1970: 0)) { edit in
+            let event = try (past ?? doc).change(at: Date(timeIntervalSince1970: 0)) { edit in
                 for mutation in mutations { try edit.edit(mutation) }
-            }
-            if let past { try doc.merge(past.snapshot) }
+            }.event
+            return try answer(r, past.map { try doc.merge($0.snapshot) } ?? event)
         case "merge":
             let other = try required(docs[from], "Missing source")
             return try answer(r, doc.merge(other.snapshot))

@@ -115,6 +115,39 @@ private func document(_ model: Model) throws -> Document {
     #expect(try doc.snapshot.decode(Model.self) == mine)
 }
 
+/// Each person decodes the model, edits one property and encodes the whole of it.
+@Test func editsToDifferentPropertiesBothSurvive() throws {
+    let base = Model(notes: "Hello", votes: 1, tags: ["b"], items: [Item(id: "1", name: "One")])
+    let edits: [@Sendable (inout Model) -> Void] = [
+        { $0.title = "Holiday" }, { $0.notes.value = "Hello there" }, { $0.votes += 2 },
+        { $0.tags = ["a", "b"] }, { $0.items[0].name = "Uno" },
+        { $0.items.append(Item(id: "2", name: "Two")) },
+    ]
+    for (first, mine) in edits.enumerated() {
+        for (second, theirs) in edits.enumerated() where first != second {
+            var (myModel, theirModel, both) = (base, base, base)
+            mine(&myModel)
+            theirs(&theirModel)
+            theirs(&both)
+            mine(&both)
+
+            let doc = try document(base)
+            let start = doc.heads
+            let other = doc.snapshot.fork()
+            try other.change { try $0.encode(theirModel) }
+            // One way merges two copies. The other encodes a value from before the merge.
+            let stale = doc.snapshot.fork()
+            try stale.merge(other.snapshot)
+            try stale.encode(myModel, changedFrom: start)
+            try doc.change { try $0.encode(myModel) }
+            try doc.merge(other.snapshot)
+            for result in [doc, stale, try Document(doc.save())] {
+                #expect(try result.snapshot.decode(Model.self) == both, "Edits \(first) and \(second)")
+            }
+        }
+    }
+}
+
 @Test func missingFieldsAreRemoved() throws {
     struct Optionals: Codable, Equatable { var a: Int?; var b: Int? }
     let doc = Document()

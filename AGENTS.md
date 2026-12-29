@@ -15,7 +15,7 @@ Everything pushed here is public at once, including branches, issues and pull re
 - Work on a branch and open a pull request against `duncan/automerge-swift`. It's a GitHub fork, so `gh` may choose `automerge/automerge-swift` instead. Pass `--repo duncan/automerge-swift`, or run `gh repo set-default duncan/automerge-swift` once in each clone.
 - Never open a pull request or an issue upstream unless Duncan asks.
 - Run `scripts/ci/run.sh` before asking for a merge. CI uses an older Xcode and can catch what a local run misses. It sometimes fails after 15 minutes because GitHub has no Mac free. Run it again.
-- Merging to `main` needs Duncan's approval. Apps pin commits, so never squash, amend or rebase what's on `main`, and merge pull requests with a merge commit.
+- Merging to `main` needs Duncan's approval. Merge pull requests with `gh pr merge --rebase`, the only method that `main` allows. It gives the commits new hashes, so an app must pin the commit on `main`, not the one on the branch. Never rewrite what's already on `main`.
 - Don't tag or publish a release unless Duncan asks.
 
 ## Automerge core

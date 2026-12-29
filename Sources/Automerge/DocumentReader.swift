@@ -74,6 +74,40 @@ extension DocumentReader where Self: ~Copyable {
         }.map { ($0.key, Value(ffi: $0.value)) }
     }
 
+    /// The entries with keys in a range, sorted by key, without reading the rest of the map.
+    ///
+    /// Keys that start with a date or a path sort together, so a range can read one group of them:
+    ///
+    /// ```swift
+    /// let october = try snapshot.entries("2026-10-01" ..< "2026-11-01", in: journal)
+    /// ```
+    ///
+    /// Keys are compared by their UTF-8 bytes, the order that ``entries(in:)`` lists them in. Swift orders a few strings
+    /// differently, those that can be written with different Unicode scalars.
+    public func entries(
+        _ keys: Range<String>, in map: MapID = .root
+    ) throws(AutomergeError) -> [(key: String, value: Value)] {
+        try entries(from: keys.lowerBound, to: keys.upperBound, map)
+    }
+
+    /// The entries with a key and those after it, sorted by key, without reading the rest of the map.
+    ///
+    /// Keys are compared by their UTF-8 bytes.
+    public func entries(
+        _ keys: PartialRangeFrom<String>, in map: MapID = .root
+    ) throws(AutomergeError) -> [(key: String, value: Value)] {
+        try entries(from: keys.lowerBound, to: nil, map)
+    }
+
+    private func entries(
+        from start: String, to end: String?, _ map: MapID
+    ) throws(AutomergeError) -> [(key: String, value: Value)] {
+        let source = _source
+        return try engine {
+            try source.core.mapEntriesInRange(obj: map.bytes, start: start, end: end, heads: source.heads)
+        }.map { ($0.key, Value(ffi: $0.value)) }
+    }
+
     // MARK: Lists
 
     /// The value at a position in a list, or `nil` past its end.
@@ -107,6 +141,15 @@ extension DocumentReader where Self: ~Copyable {
         let (core, heads) = (_source.core, _source.heads)
         return try engine {
             try heads.map { try core.valuesAt(obj: list.bytes, heads: $0) } ?? core.values(obj: list.bytes)
+        }.map(Value.init(ffi:))
+    }
+
+    /// The values in a range, which is cut to the list's length, without reading the rest of the list.
+    public func values(_ range: Range<Int>, in list: ListID) throws(AutomergeError) -> [Value] {
+        let source = _source
+        let (start, end) = try (offset(range.lowerBound), offset(range.upperBound))
+        return try engine {
+            try source.core.valuesInRange(obj: list.bytes, start: start, end: end, heads: source.heads)
         }.map(Value.init(ffi:))
     }
 

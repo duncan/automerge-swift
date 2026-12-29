@@ -1,5 +1,6 @@
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
+use std::ops::Bound;
 use std::sync::{Arc, RwLock, RwLockWriteGuard};
 
 use automerge::{self as am, sync::SyncDoc, CursorPosition};
@@ -75,6 +76,14 @@ pub enum ReceiveSyncError {
     Internal(#[from] am::AutomergeError),
     #[error("Invalid message")]
     InvalidMessage,
+}
+
+fn key_value(item: am::iter::MapRangeItem<'_>) -> KeyValue {
+    let id = item.id();
+    KeyValue {
+        key: item.key.into(),
+        value: (item.value.into_value(), id).into(),
+    }
 }
 
 type DocGuard<'a> = RwLockWriteGuard<'a, am::AutoCommit>;
@@ -292,16 +301,7 @@ impl Doc {
         let doc = crate::lock::read(&self.0);
         let obj = am::ObjId::from(obj);
         assert_map(&*doc, &obj)?;
-        Ok(doc
-            .map_range(&obj, ..)
-            .map(|item| {
-                let id = item.id().clone();
-                KeyValue {
-                    key: item.key.into(),
-                    value: (item.value.into_value(), id).into(),
-                }
-            })
-            .collect::<Vec<_>>())
+        Ok(doc.map_range(&obj, ..).map(key_value).collect::<Vec<_>>())
     }
 
     pub fn map_entries_at(
@@ -315,14 +315,38 @@ impl Doc {
         assert_map(&*doc, &obj)?;
         Ok(doc
             .map_range_at(&obj, .., &heads)
-            .map(|item| {
-                let id = item.id().clone();
-                KeyValue {
-                    key: item.key.into(),
-                    value: (item.value.into_value(), id).into(),
-                }
-            })
+            .map(key_value)
             .collect::<Vec<_>>())
+    }
+
+    /// The entries whose keys are from `start` up to, but not including, `end`, comparing them byte by byte.
+    pub fn map_entries_in_range(
+        &self,
+        obj: ObjId,
+        start: String,
+        end: Option<String>,
+        heads: Option<Vec<ChangeHash>>,
+    ) -> Result<Vec<KeyValue>, DocError> {
+        let obj = am::ObjId::from(obj);
+        let doc = crate::lock::read(&self.0);
+        assert_map(&*doc, &obj)?;
+        // Swift orders some strings differently, so its ranges can be backwards here.
+        if end.as_ref().is_some_and(|end| *end <= start) {
+            return Ok(Vec::new());
+        }
+        let range = (
+            Bound::Included(start),
+            end.map_or(Bound::Unbounded, Bound::Excluded),
+        );
+        Ok(match heads {
+            Some(heads) => {
+                let heads: Vec<am::ChangeHash> = heads.into_iter().map(Into::into).collect();
+                doc.map_range_at(&obj, range, &heads)
+                    .map(key_value)
+                    .collect()
+            }
+            None => doc.map_range(&obj, range).map(key_value).collect(),
+        })
     }
 
     pub fn values(&self, obj: ObjId) -> Result<Vec<Value>, DocError> {
@@ -344,6 +368,31 @@ impl Doc {
             .values_at(&obj, &heads)
             .map(Value::from)
             .collect::<Vec<_>>())
+    }
+
+    /// The values from `start` up to, but not including, `end`, which can be past the list's end.
+    pub fn values_in_range(
+        &self,
+        obj: ObjId,
+        start: u64,
+        end: u64,
+        heads: Option<Vec<ChangeHash>>,
+    ) -> Result<Vec<Value>, DocError> {
+        let obj = am::ObjId::from(obj);
+        let doc = crate::lock::read(&self.0);
+        assert_list(&*doc, &obj)?;
+        let range = to_index(start)..to_index(end);
+        let value = |item: am::iter::ListRangeItem<'_>| {
+            let id = item.id();
+            Value::from((item.value.into_value(), id))
+        };
+        Ok(match heads {
+            Some(heads) => {
+                let heads: Vec<am::ChangeHash> = heads.into_iter().map(Into::into).collect();
+                doc.list_range_at(&obj, range, &heads).map(value).collect()
+            }
+            None => doc.list_range(&obj, range).map(value).collect(),
+        })
     }
 
     pub fn length(&self, obj: ObjId) -> u64 {
@@ -1127,6 +1176,22 @@ impl Doc {
         let doc = crate::lock::read(&self.0);
         doc.get_change_by_hash(&am::ChangeHash::from(hash))
             .map(|m| Change::from(m.clone()))
+    }
+
+    /// The change that made an operation, if the version at `heads` has it.
+    pub fn change_of_operation(
+        &self,
+        actor: ActorId,
+        counter: u64,
+        heads: Vec<ChangeHash>,
+    ) -> Option<ChangeMetadata> {
+        let id = am::ObjId::Id(counter, actor.into(), 0);
+        // An operation in an open transaction has no change yet.
+        let hash = crate::lock::read(&self.0).hash_for_opid(&id)?;
+        if !self.covers(heads, vec![hash.into()]) {
+            return None;
+        }
+        self.committed(|doc| doc.get_change_meta_by_hash(&hash).map(ChangeMetadata::from))
     }
 
     /// The changes that `heads` covers and `since` doesn't, oldest first.

@@ -329,6 +329,11 @@ RustBuffer uniffi_uniffi_automerge_fn_method_doc_candidates_in_map(uint64_t ptr,
 RustBuffer uniffi_uniffi_automerge_fn_method_doc_change_by_hash(uint64_t ptr, RustBuffer hash, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_CHANGE_OF_OPERATION
+#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_CHANGE_OF_OPERATION
+RustBuffer uniffi_uniffi_automerge_fn_method_doc_change_of_operation(uint64_t ptr, RustBuffer actor, uint64_t counter, RustBuffer heads, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_CHANGES_METADATA
 #define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_CHANGES_METADATA
 RustBuffer uniffi_uniffi_automerge_fn_method_doc_changes_metadata(uint64_t ptr, RustBuffer since, RustBuffer heads, RustCallStatus *_Nonnull out_status
@@ -509,6 +514,11 @@ RustBuffer uniffi_uniffi_automerge_fn_method_doc_map_entries(uint64_t ptr, RustB
 RustBuffer uniffi_uniffi_automerge_fn_method_doc_map_entries_at(uint64_t ptr, RustBuffer obj, RustBuffer heads, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_MAP_ENTRIES_IN_RANGE
+#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_MAP_ENTRIES_IN_RANGE
+RustBuffer uniffi_uniffi_automerge_fn_method_doc_map_entries_in_range(uint64_t ptr, RustBuffer obj, RustBuffer start, RustBuffer end, RustBuffer heads, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_MARK
 #define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_MARK
 void uniffi_uniffi_automerge_fn_method_doc_mark(uint64_t ptr, RustBuffer obj, uint64_t start, uint64_t end, RustBuffer expand, RustBuffer name, RustBuffer value, RustCallStatus *_Nonnull out_status
@@ -672,6 +682,11 @@ RustBuffer uniffi_uniffi_automerge_fn_method_doc_values(uint64_t ptr, RustBuffer
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_VALUES_AT
 #define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_VALUES_AT
 RustBuffer uniffi_uniffi_automerge_fn_method_doc_values_at(uint64_t ptr, RustBuffer obj, RustBuffer heads, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_VALUES_IN_RANGE
+#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_VALUES_IN_RANGE
+RustBuffer uniffi_uniffi_automerge_fn_method_doc_values_in_range(uint64_t ptr, RustBuffer obj, uint64_t start, uint64_t end, RustBuffer heads, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_CLONE_SYNCSTATE
@@ -1112,6 +1127,12 @@ uint16_t uniffi_uniffi_automerge_checksum_method_doc_change_by_hash(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_CHANGE_OF_OPERATION
+#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_CHANGE_OF_OPERATION
+uint16_t uniffi_uniffi_automerge_checksum_method_doc_change_of_operation(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_CHANGES_METADATA
 #define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_CHANGES_METADATA
 uint16_t uniffi_uniffi_automerge_checksum_method_doc_changes_metadata(void
@@ -1328,6 +1349,12 @@ uint16_t uniffi_uniffi_automerge_checksum_method_doc_map_entries_at(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_MAP_ENTRIES_IN_RANGE
+#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_MAP_ENTRIES_IN_RANGE
+uint16_t uniffi_uniffi_automerge_checksum_method_doc_map_entries_in_range(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_MARK
 #define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_MARK
 uint16_t uniffi_uniffi_automerge_checksum_method_doc_mark(void
@@ -1523,6 +1550,12 @@ uint16_t uniffi_uniffi_automerge_checksum_method_doc_values(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_VALUES_AT
 #define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_VALUES_AT
 uint16_t uniffi_uniffi_automerge_checksum_method_doc_values_at(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_VALUES_IN_RANGE
+#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_VALUES_IN_RANGE
+uint16_t uniffi_uniffi_automerge_checksum_method_doc_values_in_range(void
     
 );
 #endif

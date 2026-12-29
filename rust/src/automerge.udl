@@ -318,11 +318,15 @@ interface Doc {
     sequence<KeyValue> map_entries(ObjId obj);
     [Throws=DocError]
     sequence<KeyValue> map_entries_at(ObjId obj, sequence<ChangeHash> heads);
+    [Throws=DocError]
+    sequence<KeyValue> map_entries_in_range(ObjId obj, string start, string? end, sequence<ChangeHash>? heads);
 
     [Throws=DocError]
     sequence<Value> values(ObjId obj);
     [Throws=DocError]
     sequence<Value> values_at(ObjId obj, sequence<ChangeHash> heads);
+    [Throws=DocError]
+    sequence<Value> values_in_range(ObjId obj, u64 start, u64 end, sequence<ChangeHash>? heads);
 
     u64 length(ObjId obj);
     u64 length_at(ObjId obj, sequence<ChangeHash> heads);
@@ -342,6 +346,7 @@ interface Doc {
     boolean covers(sequence<ChangeHash> heads, sequence<ChangeHash> hashes);
 
     Change? change_by_hash(ChangeHash hash);
+    ChangeMetadata? change_of_operation(ActorId actor, u64 counter, sequence<ChangeHash> heads);
     sequence<ChangeMetadata> changes_metadata(sequence<ChangeHash> since, sequence<ChangeHash> heads);
     sequence<ChangeHash> missing_deps(sequence<ChangeHash> heads);
 

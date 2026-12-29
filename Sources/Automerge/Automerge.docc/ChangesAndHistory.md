@@ -60,7 +60,7 @@ for await event in events {
 }
 ```
 
-``Snapshot/changes(since:)`` lists changes in this version that the supplied version lacks. For the visible edits in this event, call `try event.patches()`. To compare any two versions, use ``Snapshot/patches(from:)``. Apply each ``Patch`` in order. Its positions account for the patches before it.
+``Snapshot/changes(since:)`` lists changes in this version that the supplied version lacks. For the visible edits in this event, call `try event.patches()`. To find the change behind one value, pass a candidate’s ``Candidate/id`` to ``Snapshot/change(of:)``. To compare any two versions, use ``Snapshot/patches(from:)``. Apply each ``Patch`` in order. Its positions account for the patches before it.
 
 ## Resolve the conflict
 

@@ -52,7 +52,7 @@ extension OperationID: Codable {
 public struct Candidate: Identifiable, Hashable, Sendable {
     /// The operation that wrote the value.
     ///
-    /// Use its ``OperationID/actor`` to find who wrote the value, with ``Document/author(of:)``.
+    /// Pass it to ``Snapshot/change(of:)`` to find who wrote the value and when.
     public let id: OperationID
     /// The value.
     public let value: Value

@@ -621,6 +621,8 @@ public protocol DocProtocol: AnyObject, Sendable {
     
     func changeByHash(hash: ChangeHash)  -> Change?
     
+    func changeOfOperation(actor: ActorId, counter: UInt64, heads: [ChangeHash])  -> ChangeMetadata?
+    
     func changesMetadata(since: [ChangeHash], heads: [ChangeHash])  -> [ChangeMetadata]
     
     func commitWith(msg: String?, time: Int64) 
@@ -693,6 +695,8 @@ public protocol DocProtocol: AnyObject, Sendable {
     
     func mapEntriesAt(obj: ObjId, heads: [ChangeHash]) throws  -> [KeyValue]
     
+    func mapEntriesInRange(obj: ObjId, start: String, end: String?, heads: [ChangeHash]?) throws  -> [KeyValue]
+    
     func mark(obj: ObjId, start: UInt64, end: UInt64, expand: ExpandMark, name: String, value: ScalarValue) throws 
     
     func marks(obj: ObjId) throws  -> [Mark]
@@ -758,6 +762,8 @@ public protocol DocProtocol: AnyObject, Sendable {
     func values(obj: ObjId) throws  -> [Value]
     
     func valuesAt(obj: ObjId, heads: [ChangeHash]) throws  -> [Value]
+    
+    func valuesInRange(obj: ObjId, start: UInt64, end: UInt64, heads: [ChangeHash]?) throws  -> [Value]
     
 }
 open class Doc: DocProtocol, @unchecked Sendable {
@@ -959,6 +965,18 @@ open func changeByHash(hash: ChangeHash) -> Change?  {
     uniffi_uniffi_automerge_fn_method_doc_change_by_hash(
             self.uniffiCloneHandle(),
         FfiConverterTypeChangeHash_lower(hash),uniffiCallStatus
+    )
+})
+}
+    
+open func changeOfOperation(actor: ActorId, counter: UInt64, heads: [ChangeHash]) -> ChangeMetadata?  {
+    return try!  FfiConverterOptionTypeChangeMetadata.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_uniffi_automerge_fn_method_doc_change_of_operation(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeActorId_lower(actor),
+        FfiConverterUInt64.lower(counter),
+        FfiConverterSequenceTypeChangeHash.lower(heads),uniffiCallStatus
     )
 })
 }
@@ -1358,6 +1376,19 @@ open func mapEntriesAt(obj: ObjId, heads: [ChangeHash])throws  -> [KeyValue]  {
 })
 }
     
+open func mapEntriesInRange(obj: ObjId, start: String, end: String?, heads: [ChangeHash]?)throws  -> [KeyValue]  {
+    return try  FfiConverterSequenceTypeKeyValue.lift(try rustCallWithError(FfiConverterTypeDocError_lift) {
+        uniffiCallStatus in
+    uniffi_uniffi_automerge_fn_method_doc_map_entries_in_range(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeObjId_lower(obj),
+        FfiConverterString.lower(start),
+        FfiConverterOptionString.lower(end),
+        FfiConverterOptionSequenceTypeChangeHash.lower(heads),uniffiCallStatus
+    )
+})
+}
+    
 open func mark(obj: ObjId, start: UInt64, end: UInt64, expand: ExpandMark, name: String, value: ScalarValue)throws   {try rustCallWithError(FfiConverterTypeDocError_lift) {
         uniffiCallStatus in
     uniffi_uniffi_automerge_fn_method_doc_mark(
@@ -1711,6 +1742,19 @@ open func valuesAt(obj: ObjId, heads: [ChangeHash])throws  -> [Value]  {
             self.uniffiCloneHandle(),
         FfiConverterTypeObjId_lower(obj),
         FfiConverterSequenceTypeChangeHash.lower(heads),uniffiCallStatus
+    )
+})
+}
+    
+open func valuesInRange(obj: ObjId, start: UInt64, end: UInt64, heads: [ChangeHash]?)throws  -> [Value]  {
+    return try  FfiConverterSequenceTypeValue.lift(try rustCallWithError(FfiConverterTypeDocError_lift) {
+        uniffiCallStatus in
+    uniffi_uniffi_automerge_fn_method_doc_values_in_range(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeObjId_lower(obj),
+        FfiConverterUInt64.lower(start),
+        FfiConverterUInt64.lower(end),
+        FfiConverterOptionSequenceTypeChangeHash.lower(heads),uniffiCallStatus
     )
 })
 }
@@ -4040,6 +4084,30 @@ fileprivate struct FfiConverterOptionTypeChange: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeChangeMetadata: FfiConverterRustBuffer {
+    typealias SwiftType = ChangeMetadata?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeChangeMetadata.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeChangeMetadata.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeValue: FfiConverterRustBuffer {
     typealias SwiftType = Value?
 
@@ -4903,6 +4971,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_uniffi_automerge_checksum_method_doc_change_by_hash() != 47725) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_uniffi_automerge_checksum_method_doc_change_of_operation() != 47511) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_uniffi_automerge_checksum_method_doc_changes_metadata() != 31085) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -5011,6 +5082,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_uniffi_automerge_checksum_method_doc_map_entries_at() != 51650) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_uniffi_automerge_checksum_method_doc_map_entries_in_range() != 52844) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_uniffi_automerge_checksum_method_doc_mark() != 34732) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -5108,6 +5182,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_uniffi_automerge_checksum_method_doc_values_at() != 46950) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_uniffi_automerge_checksum_method_doc_values_in_range() != 30171) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_uniffi_automerge_checksum_method_syncstate_encode() != 35379) {

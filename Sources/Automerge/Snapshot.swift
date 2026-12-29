@@ -61,6 +61,25 @@ public struct Snapshot: DocumentReader, Sendable {
         try core.changesMetadata(since: known(other), heads: heads.ffi).map(ChangeMetadata.init)
     }
 
+    /// The change that wrote a value, or `nil` if this version doesn't have it.
+    ///
+    /// Find who wrote each of the values in a conflict, and when:
+    ///
+    /// ```swift
+    /// for candidate in try snapshot.candidates("shop") {
+    ///     let change = snapshot.change(of: candidate.id)
+    ///     print(candidate.value, change?.author, change?.timestamp)
+    /// }
+    /// ```
+    ///
+    /// For an element of a list or text, use its ``ElementID/operation``. A counter's change is the one that set it, not
+    /// those that incremented it.
+    public func change(of operation: OperationID) -> ChangeMetadata? {
+        core.changeOfOperation(
+            actor: [UInt8](operation.actor.data), counter: operation.counter, heads: heads.ffi
+        ).map(ChangeMetadata.init)
+    }
+
     /// The changes in this version that aren't in another one, as data for ``Document/apply(_:)``.
     public func encodedChanges(since other: Heads = .empty) throws(AutomergeError) -> Data {
         try Data(core.encodeChanges(since: known(other), heads: heads.ffi))

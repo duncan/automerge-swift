@@ -30,6 +30,8 @@ public struct ElementID: Hashable, Sendable {
     public let actor: ActorID
     /// The actor's counter for the operation that created the element.
     public let counter: UInt64
+    /// The operation that created the element's value. Pass it to ``Snapshot/change(of:)`` to find who wrote it.
+    public var operation: OperationID { OperationID(actor: actor, counter: counter) }
     /// The object that holds the element, so that looking it up in another object finds nothing. It's part of equality,
     /// because an ID read back with the wrong object finds nothing where the right one does.
     let object: AnyObjectID
@@ -47,7 +49,7 @@ public struct ElementID: Hashable, Sendable {
 
 extension ElementID: CustomStringConvertible {
     /// The identifier in Automerge's form, `counter@actor`, with the actor in lowercase hex.
-    public var description: String { OperationID(actor: actor, counter: counter).description }
+    public var description: String { operation.description }
 
     /// Creates an identifier from its ``description`` and the list or text that holds the element.
     ///

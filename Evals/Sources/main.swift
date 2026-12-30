@@ -111,11 +111,14 @@ struct Adapter {
             let mutations = try required(r["do"] as? [[Any]])
             // An edit to a past version happens in a fork of it, which has its own actor.
             let past = try r["at"].map { try doc.snapshot(at: heads($0)).fork() }
-            // Dates hold seconds as Double, which can't hold every Int64.
-            let time = try (r["time"] as? String).map { try required(Double($0), "Invalid time") } ?? 0
-            _ = try required(Int64(exactly: time), "Date cannot hold this time")
+            // Date rounds large times, so refuse any that it doesn't give back exactly.
+            let time = try (r["time"] as? String).map { try required(Int64($0), "Invalid time") } ?? 0
+            let date = Date(timeIntervalSince1970: Double(time))
+            guard Int64(exactly: date.timeIntervalSince1970) == time else {
+                throw Invalid("Date cannot hold this time")
+            }
             let event = try (past ?? doc).change(
-                message: r["message"] as? String, at: Date(timeIntervalSince1970: time)
+                message: r["message"] as? String, at: date
             ) { edit in
                 for mutation in mutations { try edit.edit(mutation) }
             }.event

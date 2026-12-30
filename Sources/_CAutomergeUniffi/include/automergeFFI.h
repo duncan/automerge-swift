@@ -289,6 +289,11 @@ RustBuffer uniffi_uniffi_automerge_fn_method_doc_actor_id(uint64_t ptr, RustCall
 RustBuffer uniffi_uniffi_automerge_fn_method_doc_actors_for_author(uint64_t ptr, RustBuffer author, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_ANONYMIZED
+#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_ANONYMIZED
+uint64_t uniffi_uniffi_automerge_fn_method_doc_anonymized(uint64_t ptr, RustBuffer heads, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_APPLY_CHANGES_BEFORE_DAMAGE
 #define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_METHOD_DOC_APPLY_CHANGES_BEFORE_DAMAGE
 RustBuffer uniffi_uniffi_automerge_fn_method_doc_apply_changes_before_damage(uint64_t ptr, RustBuffer data, RustCallStatus *_Nonnull out_status
@@ -1098,6 +1103,12 @@ uint16_t uniffi_uniffi_automerge_checksum_method_doc_actor_id(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_ACTORS_FOR_AUTHOR
 #define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_ACTORS_FOR_AUTHOR
 uint16_t uniffi_uniffi_automerge_checksum_method_doc_actors_for_author(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_ANONYMIZED
+#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_METHOD_DOC_ANONYMIZED
+uint16_t uniffi_uniffi_automerge_checksum_method_doc_anonymized(void
     
 );
 #endif

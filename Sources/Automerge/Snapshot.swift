@@ -37,6 +37,39 @@ public struct Snapshot: DocumentReader, Sendable {
         try! Data(core.save(heads: heads.ffi))
     }
 
+    /// Makes a copy of this version and its history with the content replaced, such as to share with a bug report.
+    ///
+    /// Everything in the history is replaced, including values that were deleted or overwritten since:
+    ///
+    /// - Map keys, mark names, strings, text, bytes and change messages get other characters.
+    /// - Numbers, counters, Booleans, dates and the times of changes become random. A Boolean can come out the same.
+    /// - Actors get new IDs, so object IDs and change hashes are new too. No change has an author.
+    ///
+    /// > Important: This makes the content hard to read, but it isn't encryption. Look at the copy before you share it.
+    ///
+    /// These stay the same:
+    ///
+    /// - The structure: the objects, their kinds, the order of lists, where marks are, and which values are `nil`.
+    /// - The length of every string, text, key and byte array in bytes, and the spaces and line breaks in strings and text. So the
+    ///   length of each word shows.
+    /// - Who edited what, in which order, as unnamed actors.
+    /// - Which characters are equal, in keys and mark names, and among the characters in strings and text that aren't
+    ///   ASCII. Each one always becomes the same other character, so someone could work out the original of text in a
+    ///   script such as Cyrillic or Chinese, or of familiar keys.
+    ///
+    /// Each call gives a different result. The copy shares no history with the original, so don't merge them. It has no
+    /// ``Document/author``, and the same ``Document/textEncoding`` as the original.
+    ///
+    /// A bug that depends on particular content might not happen in the copy, so check that it still does. With
+    /// ``TextEncoding/graphemeCluster``, text can count more units than before, because the characters that replace a
+    /// cluster might not form one.
+    ///
+    /// Twice as many changes take about four times as long. Several thousand take seconds, so don't call this on the main
+    /// actor for a long history.
+    public func anonymized() throws(AutomergeError) -> Document {
+        try Document(core: engine { try core.anonymized(heads: heads.ffi) })
+    }
+
     // MARK: History
 
     /// Whether this version includes all of another one.

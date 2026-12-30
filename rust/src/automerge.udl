@@ -277,6 +277,8 @@ interface Doc {
     sequence<ActorId> actors_for_author(sequence<u8> author);
     [Throws=DocError]
     Doc fork(sequence<ChangeHash> heads, sequence<u8>? author);
+    [Throws=DocError]
+    Doc anonymized(sequence<ChangeHash> heads);
 
     [Throws=DocError]
     HydratedValue hydrate(ObjId obj, sequence<ChangeHash>? heads);

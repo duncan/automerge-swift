@@ -116,3 +116,15 @@ An ``AuthorID`` identifies a person or app across devices. Pass the same opaque 
 Author IDs in history are permanent and visible to every peer. Keep names and email addresses out of them. The file records attribution for past changes. Your app supplies the author for future edits each time it opens the file.
 
 Use ``ChangeMetadata/author`` or ``Document/author(of:)`` to find the author of any change. Only the actor’s first change stores it directly in ``Change/recordedAuthor``. The timestamp is optional. Pass `at: nil` for an undated change. Automerge reserves zero seconds since 1970 for an absent date.
+
+## Share a document without its content
+
+To show someone a problem in a private document, send them an anonymized copy. It has the same structure and history with other keys, text and values.
+
+```swift
+let copy = try document.snapshot.anonymized()
+let report = copy.save()
+print("Same number of changes:", try copy.snapshot.changes().count == document.snapshot.changes().count)  // true
+```
+
+The copy still shows the length of each word and key, the order of the edits and how many actors made them. Text that isn’t ASCII, and map keys, are easier to work out than the rest. See ``Snapshot/anonymized()`` for what stays, and look at the copy before you share it.

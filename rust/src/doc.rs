@@ -977,6 +977,23 @@ impl Doc {
         Ok(Arc::new(copy))
     }
 
+    /// Copies the version at `heads` and its history, with the content replaced by random values. The copy has no author.
+    pub fn anonymized(&self, heads: Vec<ChangeHash>) -> Result<Arc<Self>, DocError> {
+        // Rewriting the history is slow, so do it after `at` has let go of the document.
+        let mut original = self.at(heads, |doc| Ok(doc.fork()))?;
+        let anonymized = am::anonymize::anonymize(original.document()).map_err(|error| {
+            DocError::Internal(match error {
+                am::AnonymizeError::Apply(error) => error,
+                am::AnonymizeError::MissingDependency { dependency, .. } => {
+                    am::AutomergeError::MissingHash(dependency)
+                }
+            })
+        })?;
+        let options = am::LoadOptions::new().text_encoding(anonymized.text_encoding());
+        let copy = am::AutoCommit::load_with_options(&anonymized.save(), options)?;
+        Ok(Arc::new(Self::from(copy)))
+    }
+
     pub fn heads(&self) -> Vec<ChangeHash> {
         self.committed(|doc| doc.get_heads().into_iter().map(ChangeHash::from).collect())
     }

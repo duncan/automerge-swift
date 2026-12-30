@@ -605,6 +605,8 @@ public protocol DocProtocol: AnyObject, Sendable {
     
     func actorsForAuthor(author: [UInt8])  -> [ActorId]
     
+    func anonymized(heads: [ChangeHash]) throws  -> Doc
+    
     func applyChangesBeforeDamage(data: [UInt8]) throws  -> String?
     
     func applyEncodedChanges(data: [UInt8]) throws 
@@ -884,6 +886,16 @@ open func actorsForAuthor(author: [UInt8]) -> [ActorId]  {
     uniffi_uniffi_automerge_fn_method_doc_actors_for_author(
             self.uniffiCloneHandle(),
         FfiConverterSequenceUInt8.lower(author),uniffiCallStatus
+    )
+})
+}
+    
+open func anonymized(heads: [ChangeHash])throws  -> Doc  {
+    return try  FfiConverterTypeDoc_lift(try rustCallWithError(FfiConverterTypeDocError_lift) {
+        uniffiCallStatus in
+    uniffi_uniffi_automerge_fn_method_doc_anonymized(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceTypeChangeHash.lower(heads),uniffiCallStatus
     )
 })
 }
@@ -5364,6 +5376,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_uniffi_automerge_checksum_method_doc_actors_for_author() != 46961) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_uniffi_automerge_checksum_method_doc_anonymized() != 20010) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_uniffi_automerge_checksum_method_doc_apply_changes_before_damage() != 19220) {

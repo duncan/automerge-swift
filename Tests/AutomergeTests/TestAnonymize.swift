@@ -133,6 +133,32 @@ class AnonymizeTestCase: XCTestCase {
         XCTAssertNotEqual(newValues[0], newValues[2])
     }
 
+    func testWhitespaceAndControlCharactersStayInStringsTextAndMessages() throws {
+        let kept = (0 ..< 0x20).map { Unicode.Scalar(UInt8($0)) } + [" ", "\u{7F}", "\u{A0}", "\u{2003}"]
+        var original = String.UnicodeScalarView()
+        for scalar in kept { original.append(contentsOf: ["a", scalar]) }
+        let document = Document()
+        try document.change(message: String(original)) { edit in
+            try edit.set("string", to: .string(String(original)))
+            try edit.makeText("text", String(original))
+        }
+        let copy = try document.snapshot.anonymized().snapshot
+        var results = try copy.changes().compactMap(\.message)
+        for key in try copy.keys() {
+            if let string = try copy[key]?.stringValue { results.append(string) }
+            if let text = try copy[key]?.textID { results.append(try copy.string(of: text)) }
+        }
+        XCTAssertEqual(results.count, 3)
+        for result in results {
+            let scalars = Array(result.unicodeScalars)
+            XCTAssertEqual(scalars.count, original.count)
+            for (index, scalar) in kept.enumerated() where scalars.count == original.count {
+                XCTAssertNotEqual(scalars[2 * index], "a")
+                XCTAssertEqual(scalars[2 * index + 1], scalar)
+            }
+        }
+    }
+
     func testOneGraphemeClusterCanBecomeSeveral() throws {
         let document = Document(textEncoding: .graphemeCluster)
         let text = try document.change { try $0.makeText("text", "a👍🏽b") }.result

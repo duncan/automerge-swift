@@ -4,6 +4,10 @@ namespace automerge {
     ObjId? object_id_from_operation(ActorId actor, u64 counter);
     [Throws=DecodeChangeError]
     Change decode_change(sequence<u8> bytes);
+    [Throws=DecodeChangeError]
+    sequence<Change> decode_changes(sequence<u8> data);
+    [Throws=DecodeChangeError]
+    sequence<EncodedOperation> decode_operations(sequence<u8> bytes);
     string cursor_to_string(Cursor cursor);
     Cursor? cursor_from_string(string string);
 };
@@ -77,6 +81,7 @@ enum DecodeSyncStateError {
 [Error]
 enum DecodeChangeError {
     "Internal",
+    "InvalidOperation",
 };
 
 interface SyncState {
@@ -104,6 +109,35 @@ dictionary Candidate {
     ActorId actor;
     u64 counter;
     Value value;
+};
+
+dictionary OperationId {
+    ActorId actor;
+    u64 counter;
+};
+
+dictionary EncodedOperation {
+    u64 counter;
+    ObjId obj;
+    OperationPlace place;
+    OperationAction action;
+    sequence<OperationId> predecessors;
+};
+
+[Enum]
+interface OperationPlace {
+    Key(string key);
+    Element(OperationId id);
+    Insertion(OperationId? after);
+};
+
+[Enum]
+interface OperationAction {
+    Set(Value value);
+    Delete();
+    Increment(i64 by);
+    BeginMark(string name, ScalarValue value, boolean expand);
+    EndMark(boolean expand);
 };
 
 dictionary KeyValue {
@@ -174,6 +208,9 @@ dictionary PathElement {
 dictionary Change {
     ActorId actor_id;
     sequence<u8>? author;
+    u64 seq;
+    u64 start_op;
+    u64 max_op;
     string? message;
     sequence<ChangeHash> deps;
     i64 timestamp;

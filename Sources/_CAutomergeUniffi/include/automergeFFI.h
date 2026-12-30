@@ -755,6 +755,16 @@ RustBuffer uniffi_uniffi_automerge_fn_func_cursor_to_string(RustBuffer cursor, R
 RustBuffer uniffi_uniffi_automerge_fn_func_decode_change(RustBuffer bytes, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_FUNC_DECODE_CHANGES
+#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_FUNC_DECODE_CHANGES
+RustBuffer uniffi_uniffi_automerge_fn_func_decode_changes(RustBuffer data, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_FUNC_DECODE_OPERATIONS
+#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_FUNC_DECODE_OPERATIONS
+RustBuffer uniffi_uniffi_automerge_fn_func_decode_operations(RustBuffer bytes, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_FUNC_OBJECT_ID_FROM_OPERATION
 #define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_FN_FUNC_OBJECT_ID_FROM_OPERATION
 RustBuffer uniffi_uniffi_automerge_fn_func_object_id_from_operation(RustBuffer actor, uint64_t counter, RustCallStatus *_Nonnull out_status
@@ -1046,6 +1056,18 @@ uint16_t uniffi_uniffi_automerge_checksum_func_cursor_to_string(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_FUNC_DECODE_CHANGE
 #define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_FUNC_DECODE_CHANGE
 uint16_t uniffi_uniffi_automerge_checksum_func_decode_change(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_FUNC_DECODE_CHANGES
+#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_FUNC_DECODE_CHANGES
+uint16_t uniffi_uniffi_automerge_checksum_func_decode_changes(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_FUNC_DECODE_OPERATIONS
+#define UNIFFI_FFIDEF_UNIFFI_UNIFFI_AUTOMERGE_CHECKSUM_FUNC_DECODE_OPERATIONS
+uint16_t uniffi_uniffi_automerge_checksum_func_decode_operations(void
     
 );
 #endif

@@ -2056,6 +2056,9 @@ public func FfiConverterTypeCandidate_lower(_ value: Candidate) -> RustBuffer {
 public struct Change: Equatable, Hashable {
     public var actorId: ActorId
     public var author: [UInt8]?
+    public var seq: UInt64
+    public var startOp: UInt64
+    public var maxOp: UInt64
     public var message: String?
     public var deps: [ChangeHash]
     public var timestamp: Int64
@@ -2064,9 +2067,12 @@ public struct Change: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(actorId: ActorId, author: [UInt8]?, message: String?, deps: [ChangeHash], timestamp: Int64, bytes: [UInt8], hash: ChangeHash) {
+    public init(actorId: ActorId, author: [UInt8]?, seq: UInt64, startOp: UInt64, maxOp: UInt64, message: String?, deps: [ChangeHash], timestamp: Int64, bytes: [UInt8], hash: ChangeHash) {
         self.actorId = actorId
         self.author = author
+        self.seq = seq
+        self.startOp = startOp
+        self.maxOp = maxOp
         self.message = message
         self.deps = deps
         self.timestamp = timestamp
@@ -2092,6 +2098,9 @@ public struct FfiConverterTypeChange: FfiConverterRustBuffer {
             try Change(
                 actorId: FfiConverterTypeActorId.read(from: &buf), 
                 author: FfiConverterOptionSequenceUInt8.read(from: &buf), 
+                seq: FfiConverterUInt64.read(from: &buf), 
+                startOp: FfiConverterUInt64.read(from: &buf), 
+                maxOp: FfiConverterUInt64.read(from: &buf), 
                 message: FfiConverterOptionString.read(from: &buf), 
                 deps: FfiConverterSequenceTypeChangeHash.read(from: &buf), 
                 timestamp: FfiConverterInt64.read(from: &buf), 
@@ -2103,6 +2112,9 @@ public struct FfiConverterTypeChange: FfiConverterRustBuffer {
     public static func write(_ value: Change, into buf: inout [UInt8]) {
         FfiConverterTypeActorId.write(value.actorId, into: &buf)
         FfiConverterOptionSequenceUInt8.write(value.author, into: &buf)
+        FfiConverterUInt64.write(value.seq, into: &buf)
+        FfiConverterUInt64.write(value.startOp, into: &buf)
+        FfiConverterUInt64.write(value.maxOp, into: &buf)
         FfiConverterOptionString.write(value.message, into: &buf)
         FfiConverterSequenceTypeChangeHash.write(value.deps, into: &buf)
         FfiConverterInt64.write(value.timestamp, into: &buf)
@@ -2264,6 +2276,72 @@ public func FfiConverterTypeElementId_lift(_ buf: RustBuffer) throws -> ElementI
 #endif
 public func FfiConverterTypeElementId_lower(_ value: ElementId) -> RustBuffer {
     return FfiConverterTypeElementId.lower(value)
+}
+
+
+public struct EncodedOperation: Equatable, Hashable {
+    public var counter: UInt64
+    public var obj: ObjId
+    public var place: OperationPlace
+    public var action: OperationAction
+    public var predecessors: [OperationId]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(counter: UInt64, obj: ObjId, place: OperationPlace, action: OperationAction, predecessors: [OperationId]) {
+        self.counter = counter
+        self.obj = obj
+        self.place = place
+        self.action = action
+        self.predecessors = predecessors
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension EncodedOperation: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeEncodedOperation: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> EncodedOperation {
+        return
+            try EncodedOperation(
+                counter: FfiConverterUInt64.read(from: &buf), 
+                obj: FfiConverterTypeObjId.read(from: &buf), 
+                place: FfiConverterTypeOperationPlace.read(from: &buf), 
+                action: FfiConverterTypeOperationAction.read(from: &buf), 
+                predecessors: FfiConverterSequenceTypeOperationId.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: EncodedOperation, into buf: inout [UInt8]) {
+        FfiConverterUInt64.write(value.counter, into: &buf)
+        FfiConverterTypeObjId.write(value.obj, into: &buf)
+        FfiConverterTypeOperationPlace.write(value.place, into: &buf)
+        FfiConverterTypeOperationAction.write(value.action, into: &buf)
+        FfiConverterSequenceTypeOperationId.write(value.predecessors, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEncodedOperation_lift(_ buf: RustBuffer) throws -> EncodedOperation {
+    return try FfiConverterTypeEncodedOperation.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEncodedOperation_lower(_ value: EncodedOperation) -> RustBuffer {
+    return FfiConverterTypeEncodedOperation.lower(value)
 }
 
 
@@ -2491,6 +2569,60 @@ public func FfiConverterTypeMarkValue_lower(_ value: MarkValue) -> RustBuffer {
 }
 
 
+public struct OperationId: Equatable, Hashable {
+    public var actor: ActorId
+    public var counter: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(actor: ActorId, counter: UInt64) {
+        self.actor = actor
+        self.counter = counter
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension OperationId: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeOperationId: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> OperationId {
+        return
+            try OperationId(
+                actor: FfiConverterTypeActorId.read(from: &buf), 
+                counter: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: OperationId, into buf: inout [UInt8]) {
+        FfiConverterTypeActorId.write(value.actor, into: &buf)
+        FfiConverterUInt64.write(value.counter, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOperationId_lift(_ buf: RustBuffer) throws -> OperationId {
+    return try FfiConverterTypeOperationId.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOperationId_lower(_ value: OperationId) -> RustBuffer {
+    return FfiConverterTypeOperationId.lower(value)
+}
+
+
 public struct Patch: Equatable, Hashable {
     public var path: [PathElement]
     public var action: PatchAction
@@ -2664,6 +2796,8 @@ enum DecodeChangeError: Swift.Error, Equatable, Hashable, Foundation.LocalizedEr
     
     case Internal(message: String)
     
+    case InvalidOperation(message: String)
+    
 
     
 
@@ -2697,6 +2831,10 @@ public struct FfiConverterTypeDecodeChangeError: FfiConverterRustBuffer {
             message: try FfiConverterString.read(from: &buf)
         )
         
+        case 2: return .InvalidOperation(
+            message: try FfiConverterString.read(from: &buf)
+        )
+        
 
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -2710,6 +2848,8 @@ public struct FfiConverterTypeDecodeChangeError: FfiConverterRustBuffer {
         
         case .Internal(_ /* message is ignored*/):
             writeInt(&buf, Int32(1))
+        case .InvalidOperation(_ /* message is ignored*/):
+            writeInt(&buf, Int32(2))
 
         
         }
@@ -3328,6 +3468,189 @@ public func FfiConverterTypeObjType_lift(_ buf: RustBuffer) throws -> ObjType {
 #endif
 public func FfiConverterTypeObjType_lower(_ value: ObjType) -> RustBuffer {
     return FfiConverterTypeObjType.lower(value)
+}
+
+
+
+
+public enum OperationAction: Equatable, Hashable {
+    
+    case set(value: Value
+    )
+    case delete
+    case increment(by: Int64
+    )
+    case beginMark(name: String, value: ScalarValue, expand: Bool
+    )
+    case endMark(expand: Bool
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension OperationAction: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeOperationAction: FfiConverterRustBuffer {
+    typealias SwiftType = OperationAction
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> OperationAction {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .set(value: try FfiConverterTypeValue.read(from: &buf)
+        )
+        
+        case 2: return .delete
+        
+        case 3: return .increment(by: try FfiConverterInt64.read(from: &buf)
+        )
+        
+        case 4: return .beginMark(name: try FfiConverterString.read(from: &buf), value: try FfiConverterTypeScalarValue.read(from: &buf), expand: try FfiConverterBool.read(from: &buf)
+        )
+        
+        case 5: return .endMark(expand: try FfiConverterBool.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: OperationAction, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .set(value):
+            writeInt(&buf, Int32(1))
+            FfiConverterTypeValue.write(value, into: &buf)
+            
+        
+        case .delete:
+            writeInt(&buf, Int32(2))
+        
+        
+        case let .increment(by):
+            writeInt(&buf, Int32(3))
+            FfiConverterInt64.write(by, into: &buf)
+            
+        
+        case let .beginMark(name,value,expand):
+            writeInt(&buf, Int32(4))
+            FfiConverterString.write(name, into: &buf)
+            FfiConverterTypeScalarValue.write(value, into: &buf)
+            FfiConverterBool.write(expand, into: &buf)
+            
+        
+        case let .endMark(expand):
+            writeInt(&buf, Int32(5))
+            FfiConverterBool.write(expand, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOperationAction_lift(_ buf: RustBuffer) throws -> OperationAction {
+    return try FfiConverterTypeOperationAction.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOperationAction_lower(_ value: OperationAction) -> RustBuffer {
+    return FfiConverterTypeOperationAction.lower(value)
+}
+
+
+
+
+public enum OperationPlace: Equatable, Hashable {
+    
+    case key(key: String
+    )
+    case element(id: OperationId
+    )
+    case insertion(after: OperationId?
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension OperationPlace: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeOperationPlace: FfiConverterRustBuffer {
+    typealias SwiftType = OperationPlace
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> OperationPlace {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .key(key: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 2: return .element(id: try FfiConverterTypeOperationId.read(from: &buf)
+        )
+        
+        case 3: return .insertion(after: try FfiConverterOptionTypeOperationId.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: OperationPlace, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .key(key):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(key, into: &buf)
+            
+        
+        case let .element(id):
+            writeInt(&buf, Int32(2))
+            FfiConverterTypeOperationId.write(id, into: &buf)
+            
+        
+        case let .insertion(after):
+            writeInt(&buf, Int32(3))
+            FfiConverterOptionTypeOperationId.write(after, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOperationPlace_lift(_ buf: RustBuffer) throws -> OperationPlace {
+    return try FfiConverterTypeOperationPlace.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOperationPlace_lower(_ value: OperationPlace) -> RustBuffer {
+    return FfiConverterTypeOperationPlace.lower(value)
 }
 
 
@@ -4108,6 +4431,30 @@ fileprivate struct FfiConverterOptionTypeChangeMetadata: FfiConverterRustBuffer 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeOperationId: FfiConverterRustBuffer {
+    typealias SwiftType = OperationId?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeOperationId.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeOperationId.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeValue: FfiConverterRustBuffer {
     typealias SwiftType = Value?
 
@@ -4302,6 +4649,31 @@ fileprivate struct FfiConverterSequenceTypeCandidate: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeChange: FfiConverterRustBuffer {
+    typealias SwiftType = [Change]
+
+    public static func write(_ value: [Change], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeChange.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Change] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Change]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeChange.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeChangeMetadata: FfiConverterRustBuffer {
     typealias SwiftType = [ChangeMetadata]
 
@@ -4344,6 +4716,31 @@ fileprivate struct FfiConverterSequenceTypeElementId: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeElementId.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeEncodedOperation: FfiConverterRustBuffer {
+    typealias SwiftType = [EncodedOperation]
+
+    public static func write(_ value: [EncodedOperation], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeEncodedOperation.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [EncodedOperation] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [EncodedOperation]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeEncodedOperation.read(from: &buf))
         }
         return seq
     }
@@ -4444,6 +4841,31 @@ fileprivate struct FfiConverterSequenceTypeMarkValue: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeMarkValue.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeOperationId: FfiConverterRustBuffer {
+    typealias SwiftType = [OperationId]
+
+    public static func write(_ value: [OperationId], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeOperationId.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [OperationId] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [OperationId]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeOperationId.read(from: &buf))
         }
         return seq
     }
@@ -4883,6 +5305,22 @@ public func decodeChange(bytes: [UInt8])throws  -> Change  {
     )
 })
 }
+public func decodeChanges(data: [UInt8])throws  -> [Change]  {
+    return try  FfiConverterSequenceTypeChange.lift(try rustCallWithError(FfiConverterTypeDecodeChangeError_lift) {
+        uniffiCallStatus in
+    uniffi_uniffi_automerge_fn_func_decode_changes(
+        FfiConverterSequenceUInt8.lower(data),uniffiCallStatus
+    )
+})
+}
+public func decodeOperations(bytes: [UInt8])throws  -> [EncodedOperation]  {
+    return try  FfiConverterSequenceTypeEncodedOperation.lift(try rustCallWithError(FfiConverterTypeDecodeChangeError_lift) {
+        uniffiCallStatus in
+    uniffi_uniffi_automerge_fn_func_decode_operations(
+        FfiConverterSequenceUInt8.lower(bytes),uniffiCallStatus
+    )
+})
+}
 public func objectIdFromOperation(actor: ActorId, counter: UInt64) -> ObjId?  {
     return try!  FfiConverterOptionTypeObjId.lift(try! rustCall() {
         uniffiCallStatus in
@@ -4930,6 +5368,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_uniffi_automerge_checksum_func_decode_change() != 22168) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_uniffi_automerge_checksum_func_decode_changes() != 30190) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_uniffi_automerge_checksum_func_decode_operations() != 44212) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_uniffi_automerge_checksum_func_object_id_from_operation() != 44700) {

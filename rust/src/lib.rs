@@ -7,7 +7,7 @@ use candidate::Candidate;
 mod cursor;
 use cursor::{cursor_from_string, cursor_to_string, Cursor, MoveCursor};
 mod change;
-use change::{decode_change, Change, ChangeMetadata, DecodeChangeError};
+use change::{decode_change, decode_changes, Change, ChangeMetadata, DecodeChangeError};
 mod change_hash;
 use change_hash::ChangeHash;
 mod doc;
@@ -23,6 +23,10 @@ mod obj_id;
 use obj_id::{object_id_from_operation, object_id_to_string, root, ObjId};
 mod obj_type;
 use obj_type::ObjType;
+mod operation;
+use operation::{
+    decode_operations, EncodedOperation, OperationAction, OperationId, OperationPlace,
+};
 mod patches;
 use patches::{Patch, PatchAction};
 mod path;

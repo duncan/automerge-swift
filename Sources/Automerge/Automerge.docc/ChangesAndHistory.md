@@ -73,6 +73,40 @@ print("Choices remaining:", try document.snapshot.candidates("shop").count)  // 
 
 The previous values remain in history.
 
+## Look inside a change
+
+A ``ChangeMetadata`` says who made a change and when. To see what the change did, get the ``Change`` and read its ``Change/operations()``. Each ``ChangeOperation`` names the object it edits, the key or element, and what it did there.
+
+```swift
+try document.change { edit in
+    try edit.set("shop", to: "Bakery")
+    try edit.set("people", to: 4)
+}
+if let hash = document.heads.hashes.first, let change = document.change(with: hash) {
+    print("Operations:", change.operationCount)  // 2
+    for operation in try change.operations() {
+        if case let .key(key) = operation.place, case let .set(value) = operation.action {
+            let kind = operation.predecessors.isEmpty ? "Added" : "Replaced"
+            print(kind, key, value)  // Replaced shop, then Added people
+        }
+    }
+}
+```
+
+Read changes from someone else the same way before you apply them. ``Change/changes(in:)`` throws if the data is damaged, as ``Document/apply(_:)`` does. To see the effect on your document, apply the data to a fork and read the event’s patches.
+
+```swift
+try laptop.change { try $0.append(" morning", to: title) }
+let received = try laptop.snapshot.encodedChanges(since: document.heads)
+
+let changes = try Change.changes(in: received)
+print("Offered:", changes.count)  // 1
+let preview = try document.snapshot.fork().apply(received).patches()
+print("Patches:", preview.count)  // 1
+
+try document.apply(received)
+```
+
 ## Authors and actors
 
 An Automerge ``ActorID`` identifies the source of a sequence of changes. Swift actors isolate access to state in your program. Let Automerge choose its own IDs. A fork gets a new actor ID.

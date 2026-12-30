@@ -88,6 +88,7 @@ Use [AutomergeCodable](https://github.com/duncan/automerge-swift/blob/main/Sourc
 - ``ChangeHash``
 - ``ChangeMetadata``
 - ``Change``
+- ``ChangeOperation``
 - ``ActorID``
 - ``AuthorID``
 - ``DocumentStatistics``

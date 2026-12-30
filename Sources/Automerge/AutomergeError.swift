@@ -92,6 +92,7 @@ extension AutomergeError {
             }
         case let AutomergeUniffi.LoadError.Internal(message): self = .invalidDocument(message)
         case let AutomergeUniffi.DecodeChangeError.Internal(message): self = .invalidChanges(message)
+        case let AutomergeUniffi.DecodeChangeError.InvalidOperation(message): self = .invalidChanges(message)
         case let AutomergeUniffi.DecodeSyncStateError.Internal(message): self = .invalidSyncState(message)
         case let AutomergeUniffi.ReceiveSyncError.InvalidMessage(message): self = .invalidSyncMessage(message)
         case let AutomergeUniffi.ReceiveSyncError.Internal(message): self = .unexpected(message)

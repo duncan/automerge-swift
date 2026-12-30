@@ -50,8 +50,9 @@ public struct Snapshot: DocumentReader, Sendable {
     /// These stay the same:
     ///
     /// - The structure: the objects, their kinds, the order of lists, where marks are, and which values are `nil`.
-    /// - The length of every string, text, key and byte array in bytes, and the spaces and line breaks in strings and text. So the
-    ///   length of each word shows.
+    /// - The length of every string, text, key and byte array in bytes.
+    /// - Whitespace and ASCII control characters in strings, text and change messages, such as spaces, line breaks, tabs,
+    ///   NUL and escape. So the length of each word shows.
     /// - Who edited what, in which order, as unnamed actors.
     /// - Which characters are equal, in keys and mark names, and among the characters in strings and text that aren't
     ///   ASCII. Each one always becomes the same other character, so someone could work out the original of text in a

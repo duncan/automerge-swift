@@ -606,21 +606,23 @@ impl Doc {
         Ok(())
     }
 
+    /// Replaces a range of a list with values, which can be nested.
     pub fn splice(
         &self,
         obj: ObjId,
         start: u64,
         delete: i64,
-        values: Vec<ScalarValue>,
+        values: Vec<HydratedValue>,
     ) -> Result<(), DocError> {
         let obj = am::ObjId::from(obj);
         let mut doc = crate::lock::write(&self.0);
         assert_list(&*doc, &obj)?;
+        let encoding = doc.text_encoding();
         doc.splice(
             &obj,
             to_index(start),
             to_delete_count(delete),
-            values.into_iter().map(am::ScalarValue::from),
+            values.into_iter().map(|value| value.into_hydrate(encoding)),
         )?;
         Ok(())
     }

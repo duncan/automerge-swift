@@ -148,7 +148,9 @@ struct RandomEditor {
             }
         default:
             let delete = random.below(min(3, length - index) + 1)
-            let values = (0 ..< random.below(3)).map { _ in randomScalar() }
+            let values = (0 ..< random.below(3)).map { _ in
+                canCreate && random.chance(30) ? randomNested() : .scalar(randomScalar())
+            }
             log.append("\(name): replace \(list)[\(index)] delete \(delete) insert \(values)")
             try doc.replace(index ..< index + delete, with: values, in: list)
         }
@@ -190,6 +192,16 @@ struct RandomEditor {
         case 7: return .timestamp(Date(timeIntervalSince1970: TimeInterval(random.below(2_000_000_000))))
         case 8: return .counter(Int64(random.below(10)))
         default: return .string("s\(random.below(100))")
+        }
+    }
+
+    /// A small object with scalars, text and another object in it.
+    private mutating func randomNested() -> AutomergeValue {
+        let scalar = AutomergeValue.scalar(randomScalar())
+        switch randomObjectKind() {
+        case .map: return .map([random.pick(Self.keys): scalar, "nested": .list([.text(random.pick(Self.strings))])])
+        case .list: return .list([scalar, .map([random.pick(Self.keys): .text(random.pick(Self.strings))])])
+        case .text: return .text(random.pick(Self.strings))
         }
     }
 

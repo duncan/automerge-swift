@@ -20,7 +20,8 @@
 - ``insertList(_:at:in:)``
 - ``insertText(_:at:in:)``
 - ``set(at:to:in:)``
-- ``replace(_:with:in:)-(_,_,ListID)``
+- ``replace(_:with:in:)-(_,[AutomergeValue],_)``
+- ``replace(_:with:in:)-(_,[ScalarValue],_)``
 - ``remove(at:from:)``
 - ``remove(_:from:)-(_,ListID)``
 - ``increment(at:by:in:)``

@@ -231,10 +231,27 @@ extension Transaction {
     public mutating func replace(
         _ range: Range<Int>, with values: [ScalarValue], in list: ListID
     ) throws(AutomergeError) {
+        try replace(range, in: list) { try values.map { try .scalar(value: $0.toFfi()) } }
+    }
+
+    /// Replaces a range of elements with values, and everything in them. The numbers of old and new elements can differ.
+    ///
+    /// An empty range inserts. If one of the values can't be stored, this throws and changes nothing.
+    // Without the attribute, a literal such as `[]` or `[.int(1)]` could be either type.
+    @_disfavoredOverload
+    public mutating func replace(
+        _ range: Range<Int>, with values: [AutomergeValue], in list: ListID
+    ) throws(AutomergeError) {
+        try replace(range, in: list) { try values.map { try $0.toFfi() } }
+    }
+
+    private mutating func replace(
+        _ range: Range<Int>, in list: ListID, with values: () throws -> [HydratedValue]
+    ) throws(AutomergeError) {
         let start = try offset(range.lowerBound)
         let count = try count(of: list)
         guard range.upperBound <= count else { throw .indexOutOfRange }
-        let values = try engine { try values.map { try $0.toFfi() } }
+        let values = try engine(values)
         try edit { try $0.splice(obj: list.bytes, start: start, delete: Int64(range.count), values: values) }
     }
 

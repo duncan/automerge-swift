@@ -737,7 +737,7 @@ public protocol DocProtocol: AnyObject, Sendable {
     
     func spansAt(obj: ObjId, heads: [ChangeHash]) throws  -> [Span]
     
-    func splice(obj: ObjId, start: UInt64, delete: Int64, values: [ScalarValue]) throws 
+    func splice(obj: ObjId, start: UInt64, delete: Int64, values: [HydratedValue]) throws 
     
     func spliceText(obj: ObjId, start: UInt64, delete: Int64, chars: String) throws 
     
@@ -1603,14 +1603,14 @@ open func spansAt(obj: ObjId, heads: [ChangeHash])throws  -> [Span]  {
 })
 }
     
-open func splice(obj: ObjId, start: UInt64, delete: Int64, values: [ScalarValue])throws   {try rustCallWithError(FfiConverterTypeDocError_lift) {
+open func splice(obj: ObjId, start: UInt64, delete: Int64, values: [HydratedValue])throws   {try rustCallWithError(FfiConverterTypeDocError_lift) {
         uniffiCallStatus in
     uniffi_uniffi_automerge_fn_method_doc_splice(
             self.uniffiCloneHandle(),
         FfiConverterTypeObjId_lower(obj),
         FfiConverterUInt64.lower(start),
         FfiConverterInt64.lower(delete),
-        FfiConverterSequenceTypeScalarValue.lower(values),uniffiCallStatus
+        FfiConverterSequenceTypeHydratedValue.lower(values),uniffiCallStatus
     )
 }
 }
@@ -4949,31 +4949,6 @@ fileprivate struct FfiConverterSequenceTypeHydratedValue: FfiConverterRustBuffer
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct FfiConverterSequenceTypeScalarValue: FfiConverterRustBuffer {
-    typealias SwiftType = [ScalarValue]
-
-    public static func write(_ value: [ScalarValue], into buf: inout [UInt8]) {
-        let len = Int32(value.count)
-        writeInt(&buf, len)
-        for item in value {
-            FfiConverterTypeScalarValue.write(item, into: &buf)
-        }
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ScalarValue] {
-        let len: Int32 = try readInt(&buf)
-        var seq = [ScalarValue]()
-        seq.reserveCapacity(Int(len))
-        for _ in 0 ..< len {
-            seq.append(try FfiConverterTypeScalarValue.read(from: &buf))
-        }
-        return seq
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
 fileprivate struct FfiConverterSequenceTypeSpan: FfiConverterRustBuffer {
     typealias SwiftType = [Span]
 
@@ -5589,7 +5564,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_uniffi_automerge_checksum_method_doc_spans_at() != 1029) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_uniffi_automerge_checksum_method_doc_splice() != 36910) {
+    if (uniffi_uniffi_automerge_checksum_method_doc_splice() != 8817) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_uniffi_automerge_checksum_method_doc_splice_text() != 16768) {

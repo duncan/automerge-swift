@@ -291,7 +291,7 @@ interface Doc {
     void update_text(ObjId obj, string chars);
 
     [Throws=DocError]
-    void splice(ObjId obj, u64 start, i64 delete, sequence<ScalarValue> values);
+    void splice(ObjId obj, u64 start, i64 delete, sequence<HydratedValue> values);
 
     [Throws=DocError]
     void mark(ObjId obj, u64 start, u64 end, ExpandMark expand, string name, ScalarValue value);

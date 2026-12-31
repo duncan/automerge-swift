@@ -21,6 +21,8 @@ rm -f "$adapter"
 # SwiftPM reports progress on stdout, which is for the table.
 swift build --package-path "$root/Evals" -Xlinker "$target/debug/libuniffi_automerge.a" >&2
 
+node "$root/Evals/request-test.mjs"
+
 core="$(awk '/^name = "automerge"$/ { getline; gsub(/"/, "", $3); print $3 }' "$root/rust/Cargo.lock")"
 revision="$(git -C "$root" rev-parse HEAD)"
 version="$core+${revision:0:12}"

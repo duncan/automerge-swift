@@ -16,3 +16,7 @@ jobs:
         run: rustup toolchain install 1.100.0 --profile minimal --component clippy,rustfmt --no-self-update
       - name: Check Rust and test the Swift package
         run: ./scripts/ci/run.sh
+      - name: Check eval adapter requests
+        run: |
+          swift build --package-path Evals -Xlinker "$PWD/rust/target/debug/libuniffi_automerge.a"
+          node Evals/request-test.mjs
